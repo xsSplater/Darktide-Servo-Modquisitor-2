@@ -1,5 +1,5 @@
 {
-	"version": "4.0.0",
+	"version": "4.3.0",
 	"obsolete_mods": [
 		"ads_crosshair",
 		"AimSensitivity",
@@ -760,11 +760,6 @@
 			"mod2": "MatchingMinigameSolver"
 		},
 		{
-			"mod1": "default_to_strike_team",
-			"mod2": "PartyChatFix",
-			"type": "same"
-		},
-		{
 			"mod1": "DialogueCodex",
 			"mod2": "Valkyrie",
 			"desc": {
@@ -843,7 +838,7 @@
 			"mod2": "crusher_attack_indicator",
 			"desc": {
 				"de": "Konflikt: Enemies Improved  ⚔ Crusher Attack Indicator.\nSie funktionieren zusammen, aber die Angriffsindikatoren auf Gegnern sind fehlerhaft.",
-				"en": "Conflict: Enemies Improved  ⚔ Crusher Attack Indicator.\nThey work together, but the attack indicators on enemies are buggy.",
+				"en": "Conflict: Enemies Improve[strike]d  ⚔ Crusher Attack Indicator.\nThey work together, but the attack indicators on enemies are buggy.",
 				"es": "Conflicto: Enemies Improved  ⚔ Crusher Attack Indicator.\nFuncionan juntos, pero los indicadores de ataque en los enemigos tienen errores.",
 				"fr": "Conflit : Enemies Improved  ⚔ Crusher Attack Indicator.\nIls fonctionnent ensemble, mais les indicateurs d'attaque sur les ennemis sont bogués.",
 				"it": "Conflitto: Enemies Improved  ⚔ Crusher Attack Indicator.\nFunzionano insieme, ma gli indicatori di attacco sui nemici sono difettosi.",
@@ -871,10 +866,6 @@
 		{
 			"mod1": "enemies_improved",
 			"mod2": "Field_Awareness"
-		},
-		{
-			"mod1": "enemies_improved",
-			"mod2": "GoodOldOutlines"
 		},
 		{
 			"mod1": "enemies_improved",
@@ -1273,6 +1264,16 @@
 			"mod2": "RemoveTagSkulls"
 		},
 		{
+			"mod1": "Painted Prophet",
+			"mod2": "prophet_safe_zone",
+			"type": "same"
+		},
+		{
+			"mod1": "Painted Prophet",
+			"mod2": "ProphetSafeRing",
+			"type": "same"
+		},
+		{
 			"mod1": "ParticlePicker",
 			"mod2": "no_more_impact_vfx"
 		},
@@ -1310,14 +1311,20 @@
 			"type": "same"
 		},
 		{
-			"mod1": "prophet_safe_zone",
-			"mod2": "Painted Prophet",
-			"type": "same"
+			"mod1": "QIangIQsSpillway",
+			"mod2": "Painted Prophet"
 		},
 		{
-			"mod1": "ProphetSafeRing",
-			"mod2": "Painted Prophet",
-			"type": "same"
+			"mod1": "QIangIQsSpillway",
+			"mod2": "prophet_safe_zone"
+		},
+		{
+			"mod1": "QIangIQsSpillway",
+			"mod2": "ProphetSafeRing"
+		},
+		{
+			"mod1": "QIangIQsSpillway",
+			"mod2": "SafeRoute"
 		},
 		{
 			"mod1": "QuickMissionLoad",
@@ -1725,6 +1732,13 @@
 	],
 	"dependencies": [
 		{
+			"required": "Alfs_DMF_Extensions",
+			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/864",
+			"dependents": [
+				"Alfs_Darktide_Improved_profile_settings"
+			]
+		},
+		{
 			"required": "animation_events",
 			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/21",
 			"dependents": [
@@ -1736,6 +1750,15 @@
 			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/355",
 			"dependents": [
 				"penances_improved"
+			]
+		},
+		{
+			"required": "Astropath",
+			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/1694",
+			"dependents": [
+				"Disco Aquila",
+				"Disco Cartel",
+				"Spray"
 			]
 		},
 		{
@@ -1822,7 +1845,8 @@
 				"ThomasOfNurgle",
 				"Vermintide2font",
 				"vitalsigns",
-				"WarpEffects"
+				"WarpEffects",
+				"ewc_warp_saber"
 			]
 		},
 		{
@@ -1854,7 +1878,8 @@
 				"extended_weapon_customization_owo",
 				"extended_weapon_customization_syn_edits",
 				"extended_weapon_customization_xsscythe",
-				"robert_attachments"
+				"robert_attachments",
+				"ewc_warp_saber"
 			]
 		},
 		{
@@ -2059,6 +2084,7 @@
 				"improved_loading_screens",
 				"ImprovedMeatGrinder",
 				"Spidey Sense",
+				"StyleMeter",
 				"VersusMode",
 				"Vox Semaphore"
 			]
@@ -2078,6 +2104,7 @@
 				"Cover Charge",
 				"darktideRightVersion",
 				"Disco Aquila",
+				"Disco Cartel",
 				"Disco Inferno",
 				"ExcaliburAlterForceSword",
 				"funny_hammer",
@@ -2107,10 +2134,12 @@
 				"ScannerSuccessSound",
 				"Signal Repeater",
 				"SimpleAudioTacticalSounds",
+				"StyleMeter",
 				"ultrakill_parry",
 				"Wheeeee",
 				"yippee",
-				"YuAiLastStand"
+				"YuAiLastStand",
+				"ewc_warp_saber"
 			]
 		},
 		{
