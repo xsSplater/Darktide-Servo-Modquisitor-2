@@ -1,9 +1,10 @@
 {
-	"version": "4.3.0",
+	"version": "5.0.0",
 	"obsolete_mods": [
 		"ads_crosshair",
 		"AimSensitivity",
 		"ammo_med_markers",
+		"barrels",
 		"barter_at_once",
 		"barter_with_hadron",
 		"book_finder",
@@ -18,11 +19,14 @@
 		"CombatEvolved",
 		"consistent_flamer_backpacks",
 		"contracts_overlay",
+		"CorrectMissionVotingInfo",
 		"crosshairs_old_remap",
 		"CThruShields",
 		"CurioEvaluator",
+		"CustomCrit",
 		"CustomResolutions",
 		"DarkCache",
+		"Darktag40k",
 		"DiscordRichPresence",
 		"DMFKeybindFix",
 		"emote_wheel_fix",
@@ -34,6 +38,9 @@
 		"ENLocalizationFIXTalents",
 		"ENLocalizationFIXTraits",
 		"fancy_bots",
+		"Field_Awareness",
+		"for_the_drip",
+		"for_the_drip_extra",
 		"ForTheBloodGod",
 		"graphics_options",
 		"height_changer",
@@ -42,24 +49,34 @@
 		"IgnorePsykerGrenades",
 		"InventoryStats",
 		"Jukebox",
+		"LessAnnoyingArbites",
+		"LessAnnoyingDogFootsteps",
 		"LessAnnoyingIndicators",
 		"limit_background_fps",
 		"LoadingFix",
 		"LocalizationFixForKOAllinone",
 		"material_markers",
+		"MeltaHandling",
 		"MissionDataViewer",
 		"ModificationIconColor",
+		"more_characters_and_loadouts",
 		"MultipleKeybinds",
 		"MuteInBackground",
 		"MutePerilSounds",
 		"Nakedtide",
 		"no_chitchat",
+		"no_more_camera_shake",
+		"no_more_warp_vfx",
+		"NoCorpses",
 		"NoLetterbox",
+		"NoRottenArmorSFX",
 		"NoSkull",
 		"NPCLookLoadouts",
+		"OpeningSalvo",
 		"OpenSteamProfile",
 		"PenanceDetails",
 		"peril_fx",
+		"pickup_notif_tweaker",
 		"PlasmaGunLagFix",
 		"player_voice_popup",
 		"PreferAuric",
@@ -67,6 +84,9 @@
 		"PsykaniumDefaultDifficulty",
 		"PsykaniumInvHotkey",
 		"PsykerCriticalPerilQuiet",
+		"QIangIQsAntiSpecialist",
+		"QIangIQsGeneralEnemyOutliner",
+		"RangedLockAlert",
 		"RejectInvitesWhileInMission",
 		"ReorderChars",
 		"reroll_until_rarity",
@@ -85,26 +105,37 @@
 		"RULocalizationFIXTitles",
 		"RULocalizationFIXTraits",
 		"RULocalizationFIXWeaponnames",
+		"scoreboard",
+		"scoreboard_example_plugin",
 		"ScoreboardAmmos",
 		"ScoreboardDamage",
 		"settings_extension",
 		"show_cjk_glyphs",
+		"simplecolorselector",
+		"smart_talent_tree_manager",
+		"Sniper",
 		"sorted_mission_grid",
 		"soulblaze_vfx_toggle",
 		"SpaceToContinue",
 		"SpectatorHUD",
+		"SprintKnifeHeavy",
+		"SteadyHands",
 		"stimm_markers",
 		"StoryReplay",
 		"strategium_ru",
 		"stuff_searcher",
 		"TaintedDevices_markers",
+		"TalentAdvisor",
+		"TertiumFixes",
 		"tome_markers",
 		"TransparentShield",
 		"TruePeril",
+		"ui_extension",
 		"UnlimitedPower",
 		"valkyrie_dog",
 		"ViewModelTweaker",
 		"volleyfiretimer",
+		"visual_loadout_customization_community_patch",
 		"weapon_customization",
 		"weapon_customization_chains",
 		"weapon_customization_mt_stuff",
@@ -127,6 +158,7 @@
 		"psych_ward",
 		"CharacterGrid",
 		"Alfs_DMF_Extensions",
+		"Astropath",
 		"animation_events",
 		"CustomAssets",
 		"DarktideLocalServer",
@@ -136,8 +168,7 @@
 		"master_item_community_patch",
 		"SimpleAssets",
 		"SimpleAudio",
-		"STC",
-		"visual_loadout_customization_community_patch"
+		"STC"
 	],
 	"load_order": [
 		{
@@ -292,9 +323,65 @@
 			"after": [
 				"extended_weapon_customization_more_dakka"
 			]
+		},
+		{
+			"before": "BetterInventory",
+			"after": [
+				"AccurateCurioNames"
+			]
+		},
+		{
+			"before": "A La Mode",
+			"after": [
+				"novitiate_blessing_hud"
+			]
 		}
 	],
 	"incompatible_pairs": [
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "CleanKills"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "DisableScreenEffects"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "FPS_FIX"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "FpsDoctor"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "FXlimiter"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "LessDoT"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "MoreGraphicsOptions"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "no_more_gunfire_vfx"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "no_more_impact_vfx"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "performance_tweaks"
+		},
+		{
+			"mod1": "all_in_one_performance",
+			"mod2": "UIThrottle"
+		},
 		{
 			"mod1": "AnotherScoreboard",
 			"mod2": "vt2_scoreboard",
@@ -353,6 +440,14 @@
 			"type": "same"
 		},
 		{
+			"mod1": "auto_claim",
+			"mod2": "claim_all_master"
+		},
+		{
+			"mod1": "auto_claim",
+			"mod2": "claim_all_penances"
+		},
+		{
 			"mod1": "AutoLoot",
 			"mod2": "auto_rations"
 		},
@@ -376,24 +471,6 @@
 			"mod2": "DogWhistle"
 		},
 		{
-			"mod1": "AutoMark",
-			"mod2": "LessAnnoyingArbites",
-			"desc": {
-				"de": "Konflikt: AutoMark  ⚔ Less Annoying Arbites.\nKonflikt bei der Hundesteuerung.",
-				"en": "Conflict: AutoMark  ⚔ Less Annoying Arbites.\nDog control conflict.",
-				"es": "Conflicto: AutoMark  ⚔ Less Annoying Arbites.\nConflicto de control del perro.",
-				"fr": "Conflit : AutoMark  ⚔ Less Annoying Arbites.\nConflit de contrôle du chien.",
-				"it": "Conflitto: AutoMark  ⚔ Less Annoying Arbites.\nConflitto di controllo del cane.",
-				"ja": "競合：AutoMark  ⚔ Less Annoying Arbites。\n犬の制御競合。",
-				"ko": "충돌: AutoMark  ⚔ Less Annoying Arbites.\n개 제어 충돌.",
-				"pl": "Konflikt: AutoMark  ⚔ Less Annoying Arbites.\nKonflikt kontroli psa.",
-				"pt-br": "Conflito: AutoMark  ⚔ Less Annoying Arbites.\nConflito de controle do cão.",
-				"ru": "Конфликт: AutoMark  ⚔ Less Annoying Arbites.\nКонфликт управления собакой.",
-				"zh-cn": "冲突：AutoMark  ⚔ Less Annoying Arbites。\n狗的控制冲突。",
-				"zh-tw": "衝突：AutoMark  ⚔ Less Annoying Arbites。\n狗的控制衝突。"
-			}
-		},
-		{
 			"mod1": "AutoPing",
 			"mod2": "AutoTag",
 			"type": "same"
@@ -406,24 +483,6 @@
 		{
 			"mod1": "AutoPing",
 			"mod2": "DogWhistle"
-		},
-		{
-			"mod1": "AutoPing",
-			"mod2": "LessAnnoyingArbites",
-			"desc": {
-				"de": "Konflikt: AutoPing  ⚔ Less Annoying Arbites.\nBeide Mods ändern die Logik zur Zielerkennung unter dem Fadenkreuz.",
-				"en": "Conflict: AutoPing  ⚔ Less Annoying Arbites.\nBoth mods change the logic for target detection under crosshairs.",
-				"es": "Conflicto: AutoPing  ⚔ Less Annoying Arbites.\nAmbos los mods cambian la lógica de detección de objetivos bajo la mira.",
-				"fr": "Conflit : AutoPing  ⚔ Less Annoying Arbites.\nLes deux mods modifient la logique de détection de cible sous le réticule.",
-				"it": "Conflitto: AutoPing  ⚔ Less Annoying Arbites.\nEntrambe le mod modificano la logica di rilevamento del bersaglio sotto il mirino.",
-				"ja": "競合：AutoPing  ⚔ Less Annoying Arbites。\n両方のMODが照準下のターゲット検出ロジックを変更します。",
-				"ko": "충돌: AutoPing  ⚔ Less Annoying Arbites.\n두 모드 모두 조준선 아래의 대상 감지 논리를 변경합니다.",
-				"pl": "Konflikt: AutoPing  ⚔ Less Annoying Arbites.\nOba mody zmieniają logikę wykrywania celu pod celownikiem.",
-				"pt-br": "Conflito: AutoPing  ⚔ Less Annoying Arbites.\nAmbos os mods alteram a lógica de detecção de alvo sob a mira.",
-				"ru": "Конфликт: AutoPing  ⚔ Less Annoying Arbites.\nОба мода меняют логику определения цели под прицелом.",
-				"zh-cn": "冲突：AutoPing  ⚔ Less Annoying Arbites。\n两个模组都更改了准星下的目标侦测逻辑。",
-				"zh-tw": "衝突：AutoPing  ⚔ Less Annoying Arbites。\n兩個模組都更改了準星下的目標偵測邏輯。"
-			}
 		},
 		{
 			"mod1": "AutoTag",
@@ -446,24 +505,6 @@
 				"ru": "Конфликт: AutoTag  ⚔ Dog Whistle.\nDog Whistle полностью управляет типами меток (для собаки или ветерана), а AutoTag просто ставит обычную метку.",
 				"zh-cn": "冲突：AutoTag  ⚔ Dog Whistle。\nDog Whistle 完全控制标记类型（狗或老兵），而 AutoTag 仅放置普通标记。",
 				"zh-tw": "衝突：AutoTag  ⚔ Dog Whistle。\nDog Whistle 完全控制標記類型（狗或老兵），而 AutoTag 僅放置普通標記。"
-			}
-		},
-		{
-			"mod1": "AutoTag",
-			"mod2": "LessAnnoyingArbites",
-			"desc": {
-				"de": "Konflikt: AutoTag  ⚔ Less Annoying Arbites.\nAutoTag ersetzt einen Tastendruck, während die Mod Less Annoying Arbites ein manuelles Doppeltippen erwartet.",
-				"en": "Conflict: AutoTag  ⚔ Less Annoying Arbites.\nThe AutoTag replaces a button press, while the Less Annoying Arbites mod expects a manual double-tap.",
-				"es": "Conflicto: AutoTag  ⚔ Less Annoying Arbites.\nAutoTag reemplaza una pulsación de botón, mientras que el mod Less Annoying Arbites espera un doble toque manual.",
-				"fr": "Conflit : AutoTag  ⚔ Less Annoying Arbites.\nAutoTag remplace une pression de bouton, tandis que le mod Less Annoying Arbites attend un double-tap manuel.",
-				"it": "Conflitto: AutoTag  ⚔ Less Annoying Arbites.\nAutoTag sostituisce una pressione del pulsante, mentre il mod Less Annoying Arbites si aspetta un doppio tocco manuale.",
-				"ja": "競合：AutoTag  ⚔ Less Annoying Arbites。\nAutoTag はボタン入力を置き換えますが、Less Annoying Arbites は手動のダブルタップを想定しています。",
-				"ko": "충돌: AutoTag  ⚔ Less Annoying Arbites.\nAutoTag는 버튼 누름을 대체하는 반면, Less Annoying Arbites 모드는 수동 더블 탭을 기대합니다.",
-				"pl": "Konflikt: AutoTag  ⚔ Less Annoying Arbites.\nAutoTag zastępuje naciśnięcie przycisku, podczas gdy mod Less Annoying Arbites oczekuje ręcznego podwójnego dotknięcia.",
-				"pt-br": "Conflito: AutoTag  ⚔ Less Annoying Arbites.\nAutoTag substitui um pressionamento de botão, enquanto o mod Less Annoying Arbites espera um toque duplo manual.",
-				"ru": "Конфликт: AutoTag  ⚔ Less Annoying Arbites.\nAutoTag подменяет нажатие кнопки, а мод Less Annoying Arbites ждёт именно ручного двойного тапа.",
-				"zh-cn": "冲突：AutoTag  ⚔ Less Annoying Arbites。\nAutoTag 替换了按钮按下，而 Less Annoying Arbites 模组则期望手动双击。",
-				"zh-tw": "衝突：AutoTag  ⚔ Less Annoying Arbites。\nAutoTag 替換了按鈕按下，而 Less Annoying Arbites 模組則期望手動雙擊。"
 			}
 		},
 		{
@@ -508,10 +549,6 @@
 				"zh-cn": "冲突：Better Enemy Tag  ⚔ Remove Tag Skulls。\n互斥的模组。",
 				"zh-tw": "衝突：Better Enemy Tag  ⚔ Remove Tag Skulls。\n互斥的模組。"
 			}
-		},
-		{
-			"mod1": "BetterInventory",
-			"mod2": "AccurateCurioNames"
 		},
 		{
 			"mod1": "BetterLoadouts",
@@ -563,6 +600,10 @@
 		},
 		{
 			"mod1": "BetterMovement",
+			"mod2": "StrideControl"
+		},
+		{
+			"mod1": "BetterMovement",
 			"mod2": "TraversalAssist"
 		},
 		{
@@ -572,6 +613,10 @@
 		{
 			"mod1": "BossKillFeed",
 			"mod2": "CaptainKillFeed"
+		},
+		{
+			"mod1": "build_card",
+			"mod2": "LoadoutNames"
 		},
 		{
 			"mod1": "ChatGremlin",
@@ -620,10 +665,6 @@
 			}
 		},
 		{
-			"mod1": "CleanKills",
-			"mod2": "NoCorpses"
-		},
-		{
 			"mod1": "ColorSelection",
 			"mod2": "CareerColourOutlines"
 		},
@@ -632,8 +673,14 @@
 			"mod2": "cyber_mastiff_outline_colors"
 		},
 		{
-			"mod1": "ColorSelection",
-			"mod2": "simplecolorselector"
+			"mod1": "CompactTalentTree",
+			"mod2": "resized_talents",
+			"type": "same"
+		},
+		{
+			"mod1": "CompactTalentTree",
+			"mod2": "smaller_talent_tree",
+			"type": "same"
 		},
 		{
 			"mod1": "confetti_blood",
@@ -677,7 +724,38 @@
 			"type": "same"
 		},
 		{
+			"mod1": "CrosshairGenius",
+			"mod2": "crosshair_remap"
+		},
+		{
+			"mod1": "CrosshairGenius",
+			"mod2": "Targeter"
+		},
+		{
+			"mod1": "CurioAutoBuyer",
+			"mod2": "CurioHunter",
+			"type": "same"
+		},
+		{
+			"mod1": "CurioAutoBuyer",
+			"mod2": "CuriosChecker"
+		},
+		{
+			"mod1": "CurioAutoBuyer",
+			"mod2": "RequisitionAuspex"
+		},
+		{
 			"mod1": "CuriosChecker",
+			"mod2": "CurioHunter",
+			"type": "same"
+		},
+		{
+			"mod1": "CuriosChecker",
+			"mod2": "RequisitionAuspex",
+			"type": "same"
+		},
+		{
+			"mod1": "CurioHunter",
 			"mod2": "RequisitionAuspex",
 			"type": "same"
 		},
@@ -814,6 +892,11 @@
 			}
 		},
 		{
+			"mod1": "EmperorsSight",
+			"mod2": "ParticlePickerGroundFx",
+			"type": "same"
+		},
+		{
 			"mod1": "enemies_improved",
 			"mod2": "AttackerOutlines"
 		},
@@ -862,10 +945,6 @@
 		{
 			"mod1": "enemies_improved",
 			"mod2": "debuff_indicator"
-		},
-		{
-			"mod1": "enemies_improved",
-			"mod2": "Field_Awareness"
 		},
 		{
 			"mod1": "enemies_improved",
@@ -993,6 +1072,10 @@
 		},
 		{
 			"mod1": "Grace",
+			"mod2": "StrideControl"
+		},
+		{
+			"mod1": "Grace",
 			"mod2": "TraversalAssist"
 		},
 		{
@@ -1011,6 +1094,10 @@
 		{
 			"mod1": "hybrid_sprint",
 			"mod2": "StickySprint"
+		},
+		{
+			"mod1": "hybrid_sprint",
+			"mod2": "StrideControl"
 		},
 		{
 			"mod1": "i_purge_thy_name",
@@ -1112,12 +1199,9 @@
 			"type": "same"
 		},
 		{
-			"mod1": "LessAnnoyingArbites",
-			"mod2": "DogWhistle"
-		},
-		{
-			"mod1": "LessAnnoyingArbites",
-			"mod2": "LessAnnoyingDog"
+			"mod1": "LookBack",
+			"mod2": "LookBehind",
+			"type": "same"
 		},
 		{
 			"mod1": "Many Mission Terminal",
@@ -1126,10 +1210,6 @@
 		{
 			"mod1": "Many Mission Terminal",
 			"mod2": "MissionGrid"
-		},
-		{
-			"mod1": "markers_aio",
-			"mod2": "CollectibleFinder"
 		},
 		{
 			"mod1": "markers_aio",
@@ -1226,6 +1306,10 @@
 		},
 		{
 			"mod1": "MeSecurumFacio",
+			"mod2": "StrideControl"
+		},
+		{
+			"mod1": "MeSecurumFacio",
 			"mod2": "Walk"
 		},
 		{
@@ -1300,6 +1384,10 @@
 		{
 			"mod1": "Perspectives",
 			"mod2": "ThirdPerson"
+		},
+		{
+			"mod1": "Perspectives",
+			"mod2": "Centerline"
 		},
 		{
 			"mod1": "PewPew",
@@ -1531,6 +1619,10 @@
 		},
 		{
 			"mod1": "SimpleMovement",
+			"mod2": "StrideControl"
+		},
+		{
+			"mod1": "SimpleMovement",
 			"mod2": "Walk"
 		},
 		{
@@ -1619,24 +1711,36 @@
 		},
 		{
 			"mod1": "strategium",
+			"mod2": "CharacterGrid"
+		},
+		{
+			"mod1": "strategium",
 			"mod2": "CustomUIColors"
+		},
+		{
+			"mod1": "strategium",
+			"mod2": "NoNews"
 		},
 		{
 			"mod1": "strategium",
 			"mod2": "psych_ward"
 		},
 		{
-			"mod1": "Targeter",
-			"mod2": "crosshair_remap"
+			"mod1": "StrideControl",
+			"mod2": "DefaultSprint"
 		},
 		{
-			"mod1": "ToggleQuell",
-			"mod2": "TapQuell"
+			"mod1": "Targeter",
+			"mod2": "crosshair_remap"
 		},
 		{
 			"mod1": "teammate_tracker",
 			"mod2": "Do I Know You",
 			"type": "same"
+		},
+		{
+			"mod1": "ThirdPerson",
+			"mod2": "Centerline"
 		},
 		{
 			"mod1": "ToggleAltFire",
@@ -1647,6 +1751,10 @@
 			"mod1": "ToggleHUD",
 			"mod2": "NoneHUD",
 			"type": "same"
+		},
+		{
+			"mod1": "ToggleQuell",
+			"mod2": "TapQuell"
 		},
 		{
 			"mod1": "transonic_stance_colors",
@@ -1696,26 +1804,16 @@
 			}
 		},
 		{
-			"mod1": "vaxis_physics_mod",
-			"mod2": "NoCorpses",
-			"desc": {
-				"de": "Konflikt: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nSich gegenseitig ausschließende Mods.",
-				"en": "Conflict: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nMutually exclusive mods.",
-				"es": "Conflicto: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nMods mutuamente excluyentes.",
-				"fr": "Conflit : VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nMods mutuellement exclusifs.",
-				"it": "Conflitto: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nMod reciprocamente esclusivi.",
-				"ja": "競合：VAXIS's Ragdoll Collision Mod  ⚔ No Corpses。\n相互に排他的なMOD。",
-				"ko": "충돌: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\n상호 배타적인 모드.",
-				"pl": "Konflikt: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nWzajemnie wykluczające się mody.",
-				"pt-br": "Conflito: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nMods mutuamente exclusivos.",
-				"ru": "Конфликт: VAXIS's Ragdoll Collision Mod  ⚔ No Corpses.\nВзаимоисключающие моды.",
-				"zh-cn": "冲突：VAXIS's Ragdoll Collision Mod  ⚔ No Corpses。\n互斥的模组。",
-				"zh-tw": "衝突：VAXIS's Ragdoll Collision Mod  ⚔ No Corpses。\n互斥的模組。"
-			}
+			"mod1": "vfx_swapper",
+			"mod2": "flame_fx_reducer"
 		},
 		{
 			"mod1": "VoxFilter",
 			"mod2": "VoxMask"
+		},
+		{
+			"mod1": "WeaponFireFXReplacer",
+			"mod2": "PewPew"
 		},
 		{
 			"mod1": "ZipIt2",
@@ -1735,14 +1833,23 @@
 			"required": "Alfs_DMF_Extensions",
 			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/864",
 			"dependents": [
-				"Alfs_Darktide_Improved_profile_settings"
+				"Alfs_Darktide_Improved_profile_settings",
+				"teammate_beacon"
 			]
 		},
 		{
 			"required": "animation_events",
 			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/21",
 			"dependents": [
-				"what_stats"
+				"what_stats",
+				"Scoreboard_Dossier"
+			]
+		},
+		{
+			"required": "AnotherScoreboard",
+			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/1203",
+			"dependents": [
+				"AnotherScoreboardPlugin"
 			]
 		},
 		{
@@ -1758,7 +1865,8 @@
 			"dependents": [
 				"Disco Aquila",
 				"Disco Cartel",
-				"Spray"
+				"Spray",
+				"Sisters of the Discotheque"
 			]
 		},
 		{
@@ -1769,7 +1877,6 @@
 				"DraculaHost",
 				"HeKnew",
 				"IMGONNAPUKE",
-				"jeanne-oscour",
 				"Kickstart_My_Reject",
 				"LeeroyJenkins",
 				"LMS-AudioTool",
@@ -1805,11 +1912,21 @@
 			"dependents": [
 				"Creeper",
 				"curve_your_hud",
+				"ewc_warp_saber",
 				"ExcaliburAlterForceSword",
 				"ExcaliburRelicSword",
 				"HaydeeHumans",
+				"ImperialRelic",
+				"LuciusGlowSight",
 				"McHeresy",
+				"Messelinas_Beacon",
+				"MiddleEarthWeapons",
 				"MourningstarPets",
+				"NaiwaMutant",
+				"NaiwaSpewer",
+				"OgrynBasketball",
+				"OrcCleaverNovitiate",
+				"PsyDagger",
 				"QIangIQsBayonet",
 				"QIangIQsBismuthRelicBlade",
 				"QIangIQsBismuthSword",
@@ -1840,13 +1957,16 @@
 				"QIangIQsTorid",
 				"QIangIQsZhuangFangyi",
 				"robert_attachments",
+				"sister_jarate",
+				"TelekineShieldVisual",
 				"Teletubbies",
 				"TF2ExampleMod",
 				"ThomasOfNurgle",
 				"Vermintide2font",
 				"vitalsigns",
 				"WarpEffects",
-				"ewc_warp_saber"
+				"ZealotStopSign",
+				"YaoGuang_Powersword"
 			]
 		},
 		{
@@ -1871,6 +1991,7 @@
 			"required": "extended_weapon_customization",
 			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/277",
 			"dependents": [
+				"ewc_warp_saber",
 				"extended_weapon_customization_base_additions",
 				"extended_weapon_customization_empty_scopes",
 				"extended_weapon_customization_more_dakka",
@@ -1878,8 +1999,7 @@
 				"extended_weapon_customization_owo",
 				"extended_weapon_customization_syn_edits",
 				"extended_weapon_customization_xsscythe",
-				"robert_attachments",
-				"ewc_warp_saber"
+				"robert_attachments"
 			]
 		},
 		{
@@ -1903,6 +2023,9 @@
 				"CompactHexagonHud",
 				"CrosshairHexagonHudByHudStudio",
 				"cyberpunk_hud",
+				"Destiny_HUD",
+				"Dynamic_Faith_Bar",
+				"grimjunk_hud",
 				"grimpunk_hud",
 				"halo_HUD_at_home",
 				"HavocMinimalHUD",
@@ -1953,7 +2076,9 @@
 			"required": "ops_scoreboard",
 			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/1352",
 			"dependents": [
-				"ops_scoreboard_live"
+				"ops_scoreboard_breakdown",
+				"ops_scoreboard_live",
+				"ops_scoreboard_upload"
 			]
 		},
 		{
@@ -2075,18 +2200,24 @@
 				"abilityicons",
 				"AuspexChess",
 				"Blackjack",
+				"BrainrotUI",
 				"CompactHexagonHud",
 				"Crosshair Confirmation",
 				"CustomCrosshairs",
 				"cyberpunk_hud",
+				"Destiny_HUD",
 				"DOOMPortrait",
 				"Hit_Kill_Sounds",
 				"improved_loading_screens",
 				"ImprovedMeatGrinder",
+				"Literal Blight Marks",
+				"peis_hud",
+				"Placing Her Words",
 				"Spidey Sense",
 				"StyleMeter",
 				"VersusMode",
-				"Vox Semaphore"
+				"Vox Semaphore",
+				"xssCustomCursor"
 			]
 		},
 		{
@@ -2101,11 +2232,14 @@
 				"AudioReplacer",
 				"BackstabEarDestruction",
 				"BangYouTide",
+				"BeepingSpewer",
+				"BrainrotUI",
 				"Cover Charge",
 				"darktideRightVersion",
 				"Disco Aquila",
 				"Disco Cartel",
 				"Disco Inferno",
+				"ewc_warp_saber",
 				"ExcaliburAlterForceSword",
 				"funny_hammer",
 				"GetsugaTenshou",
@@ -2115,6 +2249,7 @@
 				"HitmarkerSFX",
 				"hive_scum_bazooka",
 				"I_AM_THE_LEX",
+				"jeanne-oscour",
 				"Killsounds Unlocked",
 				"loudgarand",
 				"M1GalvanicRifle",
@@ -2124,6 +2259,8 @@
 				"MusicSelector",
 				"MuteImpacts",
 				"nanerpeel",
+				"Nyoom",
+				"OgrynBasketball",
 				"OgrynFartTaunt",
 				"QIangIQsBayonet",
 				"QIangIQsBowieKnife",
@@ -2134,12 +2271,14 @@
 				"ScannerSuccessSound",
 				"Signal Repeater",
 				"SimpleAudioTacticalSounds",
+				"Sisters of the Discotheque",
 				"StyleMeter",
+				"the_one_and_only",
 				"ultrakill_parry",
 				"Wheeeee",
 				"yippee",
 				"YuAiLastStand",
-				"ewc_warp_saber"
+				"IconOfPuritySound"
 			]
 		},
 		{
@@ -2180,6 +2319,7 @@
 				"SoloPlayPurpleStimms",
 				"SoloPlayStratagems",
 				"SoloSandbox",
+				"SoloWarrior",
 				"STC",
 				"STCArchitect",
 				"TalentPointManager",
@@ -2210,7 +2350,8 @@
 			"url": "https://www.nexusmods.com/warhammer40kdarktide/mods/156",
 			"dependents": [
 				"Do I Know You",
-				"teammate_tracker"
+				"teammate_tracker",
+				"TrueAccountLevel"
 			]
 		},
 		{
