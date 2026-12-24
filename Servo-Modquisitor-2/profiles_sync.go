@@ -16,7 +16,17 @@ import (
 // ComputeModsSignature считает стабильную сигнатуру папки mods:
 // relpath + size + mtime (секунды). Используется для детекта внешних
 // изменений между сессиями.
-func ComputeModsSignature(modsPath string) (string, error) {
+//
+// skipIgnored == true — пропускать папки верхнего уровня с .smqignore.
+// Используется для «сравнения текущего game/mods с lastSig», когда
+// ignored-папки — рабочие ассеты разработчика, которые не должны
+// провоцировать ложные запросы «синхронизировать профиль?».
+//
+// skipIgnored == false — старая семантика (включая ignored). Нужна
+// для transition-детекта: если legacySig (со всеми папками) совпал с
+// lastSig, а newSig (без ignored) — нет, значит, изменение только в
+// ignored-папках, и это не повод показывать диалог.
+func ComputeModsSignature(modsPath string, skipIgnored bool) (string, error) {
 	if modsPath == "" {
 		return "", nil
 	}
@@ -49,6 +59,13 @@ func ComputeModsSignature(modsPath string) (string, error) {
 		if rel == "." {
 			return nil
 		}
+		// skipIgnored: пропускаем папки верхнего уровня с .smqignore
+		// целиком (SkipDir).
+		if skipIgnored && info.IsDir() && !strings.ContainsRune(rel, filepath.Separator) {
+			if _, err := os.Stat(filepath.Join(path, ".smqignore")); err == nil {
+				return filepath.SkipDir
+			}
+		}
 		entries = append(entries, entry{
 			rel:   filepath.ToSlash(rel),
 			size:  info.Size(),
@@ -76,7 +93,10 @@ func (app *App) updateProfileSyncSignature() {
 	gamePath := app.cfg.ModsPath
 	app.cfgMutex.RUnlock()
 
-	sig, err := ComputeModsSignature(gamePath)
+	// skipIgnored=true: ignored-папки разработчика не должны
+	// влиять на сигнатуру — иначе их правка провоцирует ложные
+	// запросы «синхронизировать профиль?».
+	sig, err := ComputeModsSignature(gamePath, true)
 	if err != nil {
 		app.appendLogToFile(fmt.Sprintf("updateProfileSyncSignature: %v", err))
 		return
@@ -110,7 +130,10 @@ func (app *App) syncActiveProfileFromGame() error {
 	_ = os.RemoveAll(staging)
 	_ = os.RemoveAll(oldDir)
 
-	if err := copyPath(gamePath, staging); err != nil {
+	// Пропускаем ignored-папки — они не должны попасть в профиль
+	// ни при каких условиях. В профиле остаются только настоящие моды.
+	ignoredSet := collectIgnoredAsSet(gamePath)
+	if err := filteredCopyPath(gamePath, staging, ignoredSet); err != nil {
 		_ = os.RemoveAll(staging)
 		return fmt.Errorf("copy to staging: %w", err)
 	}
@@ -161,27 +184,48 @@ func (app *App) resetGameModsFromActiveProfile() error {
 	staging := gamePath + ".staging"
 	_ = os.RemoveAll(staging)
 
-	if err := copyPath(profileMods, staging); err != nil {
+	// 1. Копируем профиль в staging, фильтруя ignored.
+	//    В профиле ignored быть не должно (cleanup на старте), но
+	//    подстрахуемся: объединяем ignored из игры и из профиля.
+	ignoredSet := collectIgnoredAsSet(gamePath)
+	for n := range collectIgnoredAsSet(profileMods) {
+		ignoredSet[n] = true
+	}
+	if err := filteredCopyPath(profileMods, staging, ignoredSet); err != nil {
 		_ = os.RemoveAll(staging)
 		return fmt.Errorf("copy to staging: %w", err)
 	}
 
+	// 2. Переносим ignored из game/mods в preserved (rename, O(1)).
+	//    Без этого RemoveDirWithTrashFallback унесёт ассеты в корзину.
+	preserved, _, err := app.preserveIgnoredForSwap(gamePath)
+	if err != nil {
+		_ = os.RemoveAll(staging)
+		return fmt.Errorf("preserve ignored: %w", err)
+	}
+
+	// 3. Удаляем старое game/mods (без ignored — их уже нет).
 	if _, err := os.Stat(gamePath); err == nil {
 		if err := app.RemoveDirWithTrashFallback(gamePath, "mods"); err != nil {
 			_ = os.RemoveAll(staging)
+			app.rollbackPreserved(gamePath, preserved)
 			return fmt.Errorf("remove old game/mods: %w", err)
 		}
 	}
 
+	// 4. Ставим staging на место.
 	if err := os.Rename(staging, gamePath); err != nil {
+		app.rollbackPreserved(gamePath, preserved)
 		return fmt.Errorf("rename staging: %w", err)
 	}
 
+	// 5. Возвращаем ignored обратно в game/mods.
+	if err := app.restorePreservedAfterSwap(gamePath, preserved); err != nil {
+		app.appendLogToFile(fmt.Sprintf("resetGameMods: restore preserved: %v", err))
+	}
+
 	app.updateProfileSyncSignature()
-
-	// Раскладываем системные файлы из профиля в игру
 	app.restoreSystemFilesFromProfile(app.profilePath(activeProfile))
-
 	return nil
 }
 
@@ -199,15 +243,42 @@ func (app *App) checkProfileSyncOnStart() {
 		return
 	}
 
+	// Убираем копии ignored-папок из профилей. Маркер мог быть
+	// добавлен в предыдущей сессии (или это первая сессия после
+	// обновления, когда старые копии уже лежат в профилях).
+	app.cleanupIgnoredFromProfiles()
+
 	// Самый первый запуск: сигнатуры нет, просто фиксируем.
 	if lastSig == "" {
 		app.updateProfileSyncSignature()
 		return
 	}
 
-	currentSig, err := ComputeModsSignature(gamePath)
+	// Считаем обе сигнатуры: legacy (включает ignored) и new (без ignored).
+	// Это нужно для transition-детекта: если пользователь добавил
+	// .smqignore, но реальный набор модов не изменился, legacySig
+	// совпадёт с lastSig, а newSig — нет. Молча обновляем lastSig,
+	// без диалога.
+	legacySig, err := ComputeModsSignature(gamePath, false)
 	if err != nil {
-		app.appendLogToFile(fmt.Sprintf("checkProfileSyncOnStart: %v", err))
+		app.appendLogToFile(fmt.Sprintf("checkProfileSyncOnStart: legacy sig: %v", err))
+		return
+	}
+	currentSig, err := ComputeModsSignature(gamePath, true)
+	if err != nil {
+		app.appendLogToFile(fmt.Sprintf("checkProfileSyncOnStart: sig: %v", err))
+		return
+	}
+
+	if legacySig == lastSig && currentSig != lastSig {
+		// Transition: изменились только ignored-папки. Обновляем
+		// lastSig молча — не выкатываем пользователю диалог из-за
+		// его же ассетов.
+		app.appendLogToFile("profile sync: signature migrated (ignored folders excluded)")
+		app.cfgMutex.Lock()
+		app.cfg.LastProfileSync = currentSig
+		app.cfgMutex.Unlock()
+		app.saveConfigSafe()
 		return
 	}
 

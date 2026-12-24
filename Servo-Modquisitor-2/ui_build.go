@@ -1357,6 +1357,9 @@ func (app *App) modRowBackgroundColor(row int, mod *checks.ModInfo, th fyne.Them
 	switch {
 	case app.modTable != nil && app.modTable.IsRowSelected(row):
 		return th.Color(themes.ColorTableRowSelected, variant)
+	case mod.IsIgnored:
+		// Полупрозрачный серый поверх зебры — «неактивная» строка.
+		return color.NRGBA{R: 11, G: 11, B: 11, A: 180}
 	case row == int(app.selectedModIndex.Load()):
 		return th.Color(themes.ColorTableRowSelected, variant)
 	case mod.HasUpdate:
@@ -1470,6 +1473,9 @@ func (app *App) buildSelectCheckboxColumn(row int, mod *checks.ModInfo) fyne.Can
 	name := mod.Name
 	check := widget.NewCheck("", nil)
 	check.SetChecked(mod.Selected)
+	if mod.IsIgnored {
+		check.Disable()
+	}
 	// OnChanged ставим ПОСЛЕ SetChecked, чтобы избежать ложных срабатываний при перерисовке
 	check.OnChanged = func(b bool) {
 		app.updateModSelected(name, b)
@@ -1534,6 +1540,10 @@ func (app *App) reassignSelectionAfterUncheck(name string) {
 
 // buildActiveCheckboxColumn - колонка 1: чекбокс активности мода.
 func (app *App) buildActiveCheckboxColumn(_ int, mod *checks.ModInfo) fyne.CanvasObject {
+	if mod.IsIgnored {
+		// ignored-папка не имеет состояния вкл/выкл — игра её не грузит.
+		return widget.NewLabel("")
+	}
 	if mod.IsSystem {
 		img := app.statusIcon("on")
 		// Полупрозрачность как маркер «некликабельно».
@@ -2467,6 +2477,25 @@ func (app *App) updateDescriptionForMod(name string) {
 		}
 	}
 
+	// Dev Mode: у ignored-папки скрываем Update/Delete в карточке —
+	// они неприменимы. Open folder оставляем — разработчику удобно.
+	// Восстанавливаем видимость при выборе обычного мода.
+	if mod.IsIgnored {
+		if app.btnUpdateMod != nil {
+			app.btnUpdateMod.Hide()
+		}
+		if app.btnRemove != nil {
+			app.btnRemove.Hide()
+		}
+	} else {
+		if app.btnUpdateMod != nil {
+			app.btnUpdateMod.Show()
+		}
+		if app.btnRemove != nil {
+			app.btnRemove.Show()
+		}
+	}
+
 	display := mod.DisplayName
 	if display == "" {
 		display = mod.Name
@@ -3172,10 +3201,16 @@ func (app *App) filterModList() {
 		func(m checks.ModInfo) bool { return m.HasUpdate },     // 6: HasUpdate
 	}
 	filterFn := filterPredicates[0]
+	filterIdx := -1
 	if idx := app.filterPicker.Selected(); idx >= 0 && idx < len(filterPredicates) {
 		filterFn = filterPredicates[idx]
+		filterIdx = idx
 	}
 	search := strings.ToLower(app.searchEntry.Text)
+
+	app.cfgMutex.RLock()
+	devMode := app.cfg.DevMode
+	app.cfgMutex.RUnlock()
 
 	// (#4) Построение displayedMods - под modsMutex.Lock, потому что
 	// allMods может писаться из фоновой горутины.
@@ -3271,8 +3306,35 @@ func (app *App) filterModList() {
 		})
 	}
 
+	// Dev Mode: ignored-папки показываем в конце списка, но только
+	// при фильтре «All» (индекс 0) — они не имеют статусов и не
+	// должны попадать в фильтры Active/Inactive/Obsolete/Conflict/
+	// Missing/HasUpdate. Поиск применяется как к обычным модам.
+	if devMode && filterIdx == 0 {
+		for _, m := range app.ignoredMods {
+			if search != "" {
+				dn := strings.ToLower(m.DisplayName)
+				if !strings.Contains(strings.ToLower(m.Name), search) && !strings.Contains(dn, search) {
+					continue
+				}
+			}
+			newDisplayed = append(newDisplayed, m)
+		}
+	}
+
+	// Публикуем новую выдачу и отпускаем мьютекс. Эти три строки
+	// были в исходной версии filterModList (до патча Dev Mode) —
+	// при вставке блока ignored их легко случайно удалить, но без
+	// них: (а) totalCount не объявлен, (б) app.displayedMods не
+	// обновляется (visibleNames ниже работает по старому списку),
+	// (в) мьютекс остаётся залоченным → дедлок при следующем Lock.
 	app.displayedMods = newDisplayed
 	totalCount := len(app.allMods)
+	// Dev Mode: ignored показаны в таблице, но не в allMods —
+	// для счётчика выравниваем «всего», иначе "245 of 241".
+	if devMode && filterIdx == 0 && len(app.ignoredMods) > 0 {
+		totalCount += len(app.ignoredMods)
+	}
 	app.modsMutex.Unlock()
 
 	// Сохраняем старый фокус ДО перестройки визуального выделения
@@ -3351,7 +3413,7 @@ func (app *App) selectAllMods(selected bool) {
 		}
 	}
 	for i := range app.displayedMods {
-		if visibleNames[app.displayedMods[i].Name] {
+		if visibleNames[app.displayedMods[i].Name] && !app.displayedMods[i].IsIgnored {
 			app.displayedMods[i].Selected = selected
 		}
 	}
@@ -4032,6 +4094,24 @@ func (app *App) showModContextMenu(mod *checks.ModInfo, ev *fyne.PointEvent) {
 
 	items := make([]*fyne.MenuItem, 0, 14)
 
+	// Dev Mode: ignored-папка — только Open folder и Stop ignoring.
+	if mod.IsIgnored {
+		items = append(items, fyne.NewMenuItemWithIcon(
+			m("ctx_mod_open_folder", "Open mod folder"),
+			icon("folder_open"),
+			func() { app.openModFolderByName(mod.Name) },
+		))
+		items = append(items, fyne.NewMenuItemSeparator())
+		items = append(items, fyne.NewMenuItemWithIcon(
+			m("ctx_mod_unignore", "Stop ignoring"),
+			icon("eye_on"),
+			func() { app.unignoreModFolder(mod.Name) },
+		))
+		menu := fyne.NewMenu("", items...)
+		widget.ShowPopUpMenuAtPosition(menu, app.mainWindow.Canvas(), ev.AbsolutePosition)
+		return
+	}
+
 	// ─── 1. Обновление (если есть URL и мод не симлинк) ────────────
 	// Системные моды тоже обновляемы (updateDML/updateDMF/updateAutopatcher).
 	if !mod.IsSymlink && (mod.URL != "" || mod.IsSystem) {
@@ -4142,6 +4222,21 @@ func (app *App) showModContextMenu(mod *checks.ModInfo, ev *fyne.PointEvent) {
 				m("ctx_mod_delete", "Delete mod"),
 				icon("trashcan_red"),
 				func() { app.confirmDeleteModByName(mod.Name) },
+			),
+		)
+	}
+
+	// Dev Mode: пункт «Ignore folder» для обычных модов.
+	app.cfgMutex.RLock()
+	devMode := app.cfg.DevMode
+	app.cfgMutex.RUnlock()
+	if devMode {
+		items = append(items,
+			fyne.NewMenuItemSeparator(),
+			fyne.NewMenuItemWithIcon(
+				m("ctx_mod_ignore", "Ignore folder"),
+				icon("eye_off"),
+				func() { app.ignoreModFolder(mod.Name) },
 			),
 		)
 	}

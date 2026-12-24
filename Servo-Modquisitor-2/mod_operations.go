@@ -79,6 +79,18 @@ func (app *App) refreshModList() {
 
 	mods := checks.GetModsInfo(lang, forceEnglish)
 
+	// Dev Mode: подгружаем ignored-папки отдельным списком (не входят
+	// ни в один фильтр кроме «All», не идут в счётчики, не участвуют
+	// в проверках). В обычном режиме список пуст.
+	app.cfgMutex.RLock()
+	devMode := app.cfg.DevMode
+	app.cfgMutex.RUnlock()
+
+	var ignoredList []checks.ModInfo
+	if devMode {
+		ignoredList = checks.GetIgnoredModsInfo(lang, forceEnglish)
+	}
+
 	// Суффикс установленного варианта (например, "(No 3D Editor)") —
 	// через общий хелпер, чтобы логика не дублировалась.
 	for i := range mods {
@@ -371,6 +383,11 @@ func (app *App) refreshModList() {
 	app.modsMutex.Lock()
 	app.allMods = append(sysMods, regMods...)
 	app.systemMods = sysMods
+	if devMode {
+		app.ignoredMods = ignoredList
+	} else {
+		app.ignoredMods = nil
+	}
 	app.modsMutex.Unlock()
 
 	// Установка флага HasUpdate (теперь для всех модов)
@@ -460,7 +477,6 @@ func (app *App) toggleModActive(name string, active bool) {
 func (app *App) findModByName(name string) (checks.ModInfo, bool) {
 	app.modsMutex.RLock()
 	defer app.modsMutex.RUnlock()
-	// Сначала точное совпадение (быстрый путь).
 	for i := range app.allMods {
 		if app.allMods[i].Name == name {
 			return app.allMods[i], true
@@ -471,9 +487,12 @@ func (app *App) findModByName(name string) (checks.ModInfo, bool) {
 			return app.systemMods[i], true
 		}
 	}
-	// Fallback: регистронезависимо. На Windows это не даст
-	// преимущества (NTFS регистронезависим), но на Linux/macOS
-	// спасёт, если JSON содержит "AutoMark", а папка "automark".
+	// Dev Mode: ignored-папки.
+	for i := range app.ignoredMods {
+		if app.ignoredMods[i].Name == name {
+			return app.ignoredMods[i], true
+		}
+	}
 	for i := range app.allMods {
 		if strings.EqualFold(app.allMods[i].Name, name) {
 			return app.allMods[i], true
@@ -482,6 +501,11 @@ func (app *App) findModByName(name string) (checks.ModInfo, bool) {
 	for i := range app.systemMods {
 		if strings.EqualFold(app.systemMods[i].Name, name) {
 			return app.systemMods[i], true
+		}
+	}
+	for i := range app.ignoredMods {
+		if strings.EqualFold(app.ignoredMods[i].Name, name) {
+			return app.ignoredMods[i], true
 		}
 	}
 	return checks.ModInfo{}, false
@@ -569,11 +593,16 @@ func (app *App) handleDrop(uris []fyne.URI) {
 			folderName := filepath.Base(path)
 			dst := filepath.Join(modsPath, folderName)
 
-			// Копирование папки — в горутину: обход дерева и запись
-			// файлов на диск на большом моде могут занять секунды,
-			// а SetOnDropped вызывается в UI-потоке. Без этого UI
-			// подвисает до конца копирования.
-			go func(src, dst, name string) {
+			// Если в исходной папке уже лежит .smqignore, после копирования
+			// она окажется ignored — предупредим пользователя в логе, чтобы
+			// он не искал её потом в таблице.
+			hasMarker := false
+			if _, err := os.Stat(filepath.Join(path, ".smqignore")); err == nil {
+				hasMarker = true
+			}
+
+			// Копирование папки — в горутину ...
+			go func(src, dst, name string, ignored bool) {
 				if err := copyPath(src, dst); err != nil {
 					app.appendLogToFile(fmt.Sprintf(
 						"handleDrop: failed to copy folder %q: %v", name, err))
@@ -587,9 +616,14 @@ func (app *App) handleDrop(uris []fyne.URI) {
 					app.refreshModList()
 					app.orderDirty.Store(true)
 					app.updateTableBorder()
-					app.appendLog(fmt.Sprintf(app.msg("log_installed_folder"), name))
+					if ignored {
+						app.appendLog(fmt.Sprintf(
+							"Folder %s installed but ignored (.smqignore present)", name))
+					} else {
+						app.appendLog(fmt.Sprintf(app.msg("log_installed_folder"), name))
+					}
 				})
-			}(path, dst, folderName)
+			}(path, dst, folderName, hasMarker)
 			continue
 		}
 

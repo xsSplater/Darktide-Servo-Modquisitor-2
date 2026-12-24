@@ -26,6 +26,7 @@ type ModsState struct {
 	allMods       []checks.ModInfo
 	displayedMods []checks.ModInfo
 	systemMods    []checks.ModInfo
+	ignoredMods   []checks.ModInfo // папки с .smqignore — только для Dev Mode
 	modDatabase   []checks.ModDBEntry
 }
 

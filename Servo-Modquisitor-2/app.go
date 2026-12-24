@@ -76,6 +76,14 @@ type Config struct {
 	// без проверок.
 	AutoSortBeforeLaunch bool `json:"auto_sort_before_launch,omitempty"`
 
+	// DevMode включает режим разработчика модов. В нём:
+	//   - папки с .smqignore видны в таблице (серые, с пометкой Ignored);
+	//   - в контекстном меню ПКМ появляется Ignore folder / Stop ignoring.
+	//
+	// Сам механизм игнора (.smqignore) работает всегда — DevMode
+	// управляет только видимостью в UI и тумблером.
+	DevMode bool `json:"dev_mode,omitempty"`
+
 	// SuppressOAuthPrompt — не показывать окно «требуется вход в Nexus»
 	// при старте и при 401. Пользователь явно отказался от OAuth.
 	// Программа продолжает работать в ручном режиме.
@@ -1464,7 +1472,10 @@ func (app *App) createDefaultProfile() error {
 	modsSrc := app.cfg.ModsPath
 	app.cfgMutex.RUnlock()
 	modsDst := filepath.Join(defaultPath, "mods")
-	if err := copyPath(modsSrc, modsDst); err != nil {
+	// Игнорируемые папки не должны попасть в дефолтный профиль —
+	// это могут быть гигабайты ассетов разработчика.
+	ignoredSet := collectIgnoredAsSet(modsSrc)
+	if err := filteredCopyPath(modsSrc, modsDst, ignoredSet); err != nil {
 		return fmt.Errorf("failed to copy mods folder to profile: %w", err)
 	}
 	cleanupModsFolder(modsDst)
@@ -1772,21 +1783,39 @@ func (app *App) switchProfileAsync(name string, onDone func()) {
 		gamePath := app.cfg.ModsPath
 		app.cfgMutex.RUnlock()
 
-		// 2. Копируем целевой профиль в staging.
+		// 2. Копируем целевой профиль в staging (с фильтром ignored).
 		srcMods := filepath.Join(app.profilePath(name), "mods")
 		staging := gamePath + ".staging"
 		_ = os.RemoveAll(staging)
 
-		if err := copyPath(srcMods, staging); err != nil {
+		// Ignored-папки не должны попасть в новое game/mods даже
+		// если они зачем-то оказались в профиле. Объединяем ignored
+		// из game и из профиля — так мы ещё и не «воскресим» старую
+		// копию из профиля под тем же именем, что теперь ignored в игре.
+		ignoredSet := collectIgnoredAsSet(gamePath)
+		for n := range collectIgnoredAsSet(srcMods) {
+			ignoredSet[n] = true
+		}
+		if err := filteredCopyPath(srcMods, staging, ignoredSet); err != nil {
 			_ = os.RemoveAll(staging)
 			app.appendLogToFile(fmt.Sprintf("switchProfile: copy to staging: %v", err))
 			return
 		}
 
-		// 3. Убираем старую game/mods в корзину.
+		// 2.5. Переносим ignored из game/mods в preserved (rename, O(1)).
+		// Делаем ДО удаления старой game/mods — иначе они улетят в корзину.
+		preserved, _, err := app.preserveIgnoredForSwap(gamePath)
+		if err != nil {
+			_ = os.RemoveAll(staging)
+			app.appendLogToFile(fmt.Sprintf("switchProfile: preserve ignored: %v", err))
+			return
+		}
+
+		// 3. Убираем старую game/mods в корзину (без ignored — их уже нет).
 		if _, err := os.Stat(gamePath); err == nil {
 			if err := app.RemoveDirWithTrashFallback(gamePath, "mods"); err != nil {
 				_ = os.RemoveAll(staging)
+				app.rollbackPreserved(gamePath, preserved)
 				app.appendLogToFile(fmt.Sprintf("switchProfile: trash game/mods: %v", err))
 				return
 			}
@@ -1794,14 +1823,20 @@ func (app *App) switchProfileAsync(name string, onDone func()) {
 
 		// 4. Ставим staging на место.
 		if err := os.Rename(staging, gamePath); err != nil {
+			app.rollbackPreserved(gamePath, preserved)
 			app.appendLogToFile(fmt.Sprintf("switchProfile: rename staging: %v", err))
 			return
 		}
 
-		// 4.1. Раскладываем системные файлы (DLL, tools, bat) из профиля в игру
+		// 4.1. Возвращаем ignored обратно в game/mods.
+		if err := app.restorePreservedAfterSwap(gamePath, preserved); err != nil {
+			app.appendLogToFile(fmt.Sprintf("switchProfile: restore preserved: %v", err))
+		}
+
+		// 4.2. Раскладываем системные файлы (DLL, tools, bat) из профиля в игру
 		app.restoreSystemFilesFromProfile(app.profilePath(name))
 
-		// 4a. Принудительно сбрасываем debounce ДО смены профиля.
+		// 4.3. Принудительно сбрасываем debounce ДО смены профиля.
 		// Иначе отложенный таймер запишет данные в файл УЖЕ НОВОГО
 		// профиля, а данные в памяти относятся к старому.
 		// flush вызываем здесь, пока cfg.ActiveProfile ещё указывает
@@ -1974,6 +2009,14 @@ func fileExists(path string) bool {
 // для каждого — либо воспользоваться syncProfileFromGame.
 func (app *App) syncModToProfile(modName string) {
 	if modName == "" {
+		return
+	}
+	// Жёсткий guard: ignored-папка не синкается в профиль ни по какому
+	// пути. Даже если установка как-то прошла мимо main-логики
+	// (например, drop папки с .smqignore), в профиль её не пустим.
+	if checks.IsIgnoredFolder(modName) {
+		app.appendLogToFile(fmt.Sprintf(
+			"syncModToProfile: skipping ignored folder %q", modName))
 		return
 	}
 	profilePath := app.activeProfilePath()

@@ -620,6 +620,7 @@ func (app *App) buildMainMenu() *fyne.MainMenu {
 	// выполняется полная проверка как по кнопке автосортировки.
 	app.cfgMutex.RLock()
 	autoSortLaunch := app.cfg.AutoSortBeforeLaunch
+	devMode := app.cfg.DevMode
 	app.cfgMutex.RUnlock()
 	autoSortLaunchItem := fyne.NewMenuItem(app.msg("setting_auto_sort_before_launch"), func() {
 		app.cfgMutex.Lock()
@@ -631,6 +632,21 @@ func (app *App) buildMainMenu() *fyne.MainMenu {
 	autoSortLaunchItem.Checked = autoSortLaunch
 	autoSortLaunchItem.CheckedIcon = checkedIcon
 	autoSortLaunchItem.UncheckedIcon = uncheckedIcon
+
+	// Developer mode — включает в UI показ и управление игнорируемыми
+	// папками (.smqignore). Сам механизм игнора работает всегда;
+	// этот флаг управляет только видимостью и контекстным меню.
+	devModeItem := fyne.NewMenuItem(app.msg("setting_developer_mode"), func() {
+		app.cfgMutex.Lock()
+		app.cfg.DevMode = !app.cfg.DevMode
+		app.cfgMutex.Unlock()
+		app.saveConfigSafe()
+		app.refreshModList()
+		app.mainWindow.SetMainMenu(app.buildMainMenu())
+	})
+	devModeItem.Checked = devMode
+	devModeItem.CheckedIcon = checkedIcon
+	devModeItem.UncheckedIcon = uncheckedIcon
 
 	// SETTINGS MENU
 	settingsMenu := fyne.NewMenuWithIcon(app.msg("menu_settings"), loadMenuIcon("cog.png"),
@@ -646,6 +662,8 @@ func (app *App) buildMainMenu() *fyne.MainMenu {
 		autoFocusItem,
 		autoConfirmItem,
 		autoSortLaunchItem,
+		fyne.NewMenuItemSeparator(),
+		devModeItem,
 		fyne.NewMenuItemSeparator(),
 		changePathItem,
 		createShortcutItem,

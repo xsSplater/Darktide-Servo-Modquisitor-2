@@ -215,6 +215,7 @@ type ModInfo struct {
 	Obsolete       bool
 	Selected       bool
 	IsSystem       bool
+	IsIgnored      bool // Помечена .smqignore; видна только в Dev Mode
 	VortexDeployed bool
 	IsSymlink      bool
 	MissingFolder  bool
@@ -328,6 +329,15 @@ func RemoveMod(name string) error {
 func RemoveMods(names []string) error {
 	paths := make([]string, 0, len(names))
 	for _, name := range names {
+		// Жёсткий guard: игнорируемые папки не удаляем ни при каких
+		// условиях. Даже если Dev Mode показывает их в таблице,
+		// даже если пользователь как-то вызвал массовое удаление —
+		// .smqignore сильнее. Это страховка от потери ассетов.
+		if IsIgnoredFolder(name) {
+			appendLogToFileSafe(fmt.Sprintf(
+				"RemoveMods: refusing to delete ignored folder %q", name))
+			continue
+		}
 		path := filepath.Join(getModsDir(), name)
 		info, err := os.Lstat(path)
 		if err != nil {
@@ -341,6 +351,7 @@ func RemoveMods(names []string) error {
 		}
 		paths = append(paths, path)
 	}
+
 	if len(paths) == 0 {
 		return nil
 	}
@@ -472,12 +483,27 @@ func SetModDatabase(entries []ModDBEntry) {
 
 func ModsDir() string { return getModsDir() }
 
+// FolderExists сообщает, есть ли в modsDir папка с данным именем,
+// которая считается модом. Папки с .smqignore возвращают false:
+// для всей логики (dependencies, incompatible, obsolete, sorter)
+// они не существуют как моды.
 func FolderExists(name string) bool {
-	info, err := os.Stat(filepath.Join(getModsDir(), name))
+	dir := getModsDir()
+	if dir == "" || name == "" {
+		return false
+	}
+	full := filepath.Join(dir, name)
+	info, err := os.Stat(full)
 	if os.IsNotExist(err) {
 		return false
 	}
-	return info != nil && info.IsDir()
+	if info == nil || !info.IsDir() {
+		return false
+	}
+	if fileExists(filepath.Join(full, IgnoreMarkerFile)) {
+		return false
+	}
+	return true
 }
 
 func ListModFolders() []string {
@@ -491,16 +517,24 @@ func ListModFolders() []string {
 		return folders
 	}
 	for _, e := range entries {
-		if e.IsDir() {
-			folders = append(folders, e.Name())
-			continue
-		}
-		if e.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 {
-			info, err := os.Stat(filepath.Join(dir, e.Name()))
-			if err == nil && info.IsDir() {
-				folders = append(folders, e.Name())
+		isDir := e.IsDir()
+		if !isDir {
+			if e.Type()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+				info, err := os.Stat(filepath.Join(dir, e.Name()))
+				if err == nil && info.IsDir() {
+					isDir = true
+				}
 			}
 		}
+		if !isDir {
+			continue
+		}
+		// Папки с маркером .smqignore не считаются модами — это
+		// рабочие папки разработчика. См. checks/smqignore.go.
+		if fileExists(filepath.Join(dir, e.Name(), IgnoreMarkerFile)) {
+			continue
+		}
+		folders = append(folders, e.Name())
 	}
 	return folders
 }
@@ -685,39 +719,47 @@ func GetModsInfo(lang string, forceEnglish bool) []ModInfo {
 
 	// 3. Добавляем записи из файла порядка для отсутствующих папок
 	for _, entry := range loadOrderEntries {
-		if !containsFolder(folders, entry.Name) {
-			mod := ModInfo{
-				Name:          entry.Name,
-				Active:        entry.Active,
-				MissingFolder: true,
-				ModTime:       time.Time{},
-			}
-			// Заполняем из базы данных
-			if db, ok := modDBMap[strings.ToLower(entry.Name)]; ok && db.Folder != "" {
-				mod.Author = db.Author
-				mod.URL = db.URL
-				mod.SourceCodeURL = db.SourceCodeURL
-				mod.NexusPictureURL = db.NexusPictureURL
-				mod.Category = db.Category
-				mod.Description = PickLocalized(db.Description, lang)
-				mod.Note = PickLocalized(db.Note, lang)
-				if getUserNote != nil {
-					if un := getUserNote(entry.Name); un != "" {
-						mod.Note = JoinNotes(mod.Note, userNotePrefix+un)
-					}
-				}
-				if forceEnglish {
-					if enName := PickLocalized(db.Name, "en"); enName != "" {
-						mod.DisplayName = enName
-					}
-				} else {
-					if dn := PickLocalized(db.Name, lang); dn != "" {
-						mod.DisplayName = dn
-					}
-				}
-			}
-			mods = append(mods, mod)
+		if containsFolder(folders, entry.Name) {
+			continue
 		}
+		// Папка есть на диске, но помечена .smqignore — это не
+		// «отсутствующий мод», а намеренно скрытая рабочая папка.
+		// Без этой проверки пользователь увидит фантомный
+		// MissingFolder для собственных ассетов.
+		if IsIgnoredFolder(entry.Name) {
+			continue
+		}
+		mod := ModInfo{
+			Name:          entry.Name,
+			Active:        entry.Active,
+			MissingFolder: true,
+			ModTime:       time.Time{},
+		}
+		// Заполняем из базы данных
+		if db, ok := modDBMap[strings.ToLower(entry.Name)]; ok && db.Folder != "" {
+			mod.Author = db.Author
+			mod.URL = db.URL
+			mod.SourceCodeURL = db.SourceCodeURL
+			mod.NexusPictureURL = db.NexusPictureURL
+			mod.Category = db.Category
+			mod.Description = PickLocalized(db.Description, lang)
+			mod.Note = PickLocalized(db.Note, lang)
+			if getUserNote != nil {
+				if un := getUserNote(entry.Name); un != "" {
+					mod.Note = JoinNotes(mod.Note, userNotePrefix+un)
+				}
+			}
+			if forceEnglish {
+				if enName := PickLocalized(db.Name, "en"); enName != "" {
+					mod.DisplayName = enName
+				}
+			} else {
+				if dn := PickLocalized(db.Name, lang); dn != "" {
+					mod.DisplayName = dn
+				}
+			}
+		}
+		mods = append(mods, mod)
 	}
 
 	// 4. Добавляем системный мод autopatch (если установлен)

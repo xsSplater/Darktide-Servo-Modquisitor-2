@@ -280,6 +280,13 @@ func main() {
 		// 1. Определяем корень игры и папку mods
 		application.initializePaths()
 
+		// 1.5. Восстановление после сбоя switchProfileAsync /
+		// resetGameModsFromActiveProfile: если осталось game/mods.preserved
+		// (ignored-папки) или осиротевший game/mods.staging, вернуть
+		// в game/mods. Делаем ДО loadDataAfterInit и initProfiles —
+		// чтобы UI сразу увидел восстановленный список.
+		application.restorePreservedModsOnStartup()
+
 		// 2. Устанавливаем путь к глобальным данным
 		application.setGlobalDataDir()
 

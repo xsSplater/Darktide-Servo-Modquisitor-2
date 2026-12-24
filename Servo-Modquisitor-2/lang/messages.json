@@ -3037,6 +3037,20 @@
 		"zh-hans": "启用模组",
 		"zh-hant": "啟用模組"
 	},
+	"ctx_mod_ignore": {
+		"en": "Ignore folder",
+		"ru": "Игнорировать папку",
+		"de": "Ordner ignorieren",
+		"es": "Ignorar carpeta",
+		"fr": "Ignorer le dossier",
+		"it": "Ignora cartella",
+		"ja": "フォルダーを無視",
+		"ko": "폴더 무시",
+		"pl": "Ignoruj folder",
+		"pt-br": "Ignorar pasta",
+		"zh-hans": "忽略文件夹",
+		"zh-hant": "忽略資料夾"
+	},
 	"ctx_mod_move_bottom": {
 		"de": "Ganz nach unten verschieben",
 		"en": "Move to bottom",
@@ -3078,6 +3092,20 @@
 		"ru": "Открыть папку мода",
 		"zh-hans": "打开模组文件夹",
 		"zh-hant": "開啟模組資料夾"
+	},
+	"ctx_mod_unignore": {
+		"en": "Stop ignoring",
+		"ru": "Перестать игнорировать",
+		"de": "Nicht mehr ignorieren",
+		"es": "Dejar de ignorar",
+		"fr": "Ne plus ignorer",
+		"it": "Non ignorare più",
+		"ja": "無視を解除",
+		"ko": "무시 해제",
+		"pl": "Przestań ignorować",
+		"pt-br": "Parar de ignorar",
+		"zh-hans": "取消忽略",
+		"zh-hant": "取消忽略"
 	},
 	"ctx_mod_update": {
 		"de": "Mod aktualisieren",
@@ -8849,6 +8877,20 @@
 		"zh-hans": "❓ 前缀 (--) - 在列表中被禁用。",
 		"zh-hant": "❓ 前綴 (--) - 在列表中被停用。"
 	},
+	"note_ignored": {
+		"en": "Ignored",
+		"ru": "Игнорируется",
+		"de": "Ignoriert",
+		"es": "Ignorado",
+		"fr": "Ignoré",
+		"it": "Ignorato",
+		"ja": "無視",
+		"ko": "무시됨",
+		"pl": "Zignorowany",
+		"pt-br": "Ignorado",
+		"zh-hans": "已忽略",
+		"zh-hant": "已忽略"
+	},
 	"nxm_already_processing": {
 		"de": "Dieser Download-Link wurde kürzlich bereits verarbeitet. Überspringe Duplikat.",
 		"en": "This download link was already processed recently. Skipping duplicate.",
@@ -10125,6 +10167,20 @@
 		"ru": "Автосортировка модов перед запуском игры",
 		"zh-hans": "启动游戏前自动排序模组",
 		"zh-hant": "啟動遊戲前自動排序模組"
+	},
+	"setting_developer_mode": {
+		"en": "Developer mode",
+		"ru": "Режим разработчика",
+		"de": "Entwicklermodus",
+		"es": "Modo desarrollador",
+		"fr": "Mode développeur",
+		"it": "Modalità sviluppatore",
+		"ja": "開発者モード",
+		"ko": "개발자 모드",
+		"pl": "Tryb dewelopera",
+		"pt-br": "Modo desenvolvedor",
+		"zh-hans": "开发者模式",
+		"zh-hant": "開發者模式"
 	},
 	"setting_force_english_mod_names": {
 		"de": "Englische Mod-Namen erzwingen",
