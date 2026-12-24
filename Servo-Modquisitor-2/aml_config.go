@@ -47,6 +47,18 @@ type amlEdit struct {
 var sectionHeaderKeys = [3]string{"aml_editor_load_after", "aml_editor_load_before", "aml_editor_require"}
 
 // modDisplayName возвращает отображаемое имя мода по имени папки.
+//
+// Если в активном профиле установлен не-основной вариант мода
+// (например, "Enemies Improved (No 3D Editor)" в папке
+// "enemies_improved"), к имени добавляется суффикс варианта из
+// кэша версий (ModVersionInfo.VariantName). Информация хранится
+// в nexus_versions.json профиля, а не в mod_database.json, потому
+// что вариант — это свойство установленного файла, а не карточки
+// мода в базе.
+//
+// Все вызовы (AML-редактор, редактор правил, search popup,
+// batch dialog) идут через эту функцию — поэтому патч в одном
+// месте меняет отображение везде.
 func (app *App) modDisplayName(folder string) string {
 	entry := checks.GetModDBEntry(folder)
 	if entry == nil {
@@ -65,7 +77,8 @@ func (app *App) modDisplayName(folder string) string {
 	if name == "" {
 		return folder
 	}
-	return name
+
+	return app.appendVariantSuffix(name, folder, entry.URL)
 }
 
 func (app *App) showAMLConfigWindow() {

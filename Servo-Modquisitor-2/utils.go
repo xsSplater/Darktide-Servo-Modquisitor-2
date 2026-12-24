@@ -3,6 +3,7 @@ package main
 
 import (
 	"Servo-Modquisitor/checks"
+	"Servo-Modquisitor/helpers"
 	"Servo-Modquisitor/sorter"
 	"archive/zip"
 	"bufio"
@@ -1034,7 +1035,6 @@ func compareVersions(v1, v2 string) int {
 	if v1 == "" || v2 == "" {
 		return 0
 	}
-	// Отделяем pre-release: "1.0.0-rc1" → "1.0.0" + "rc1"
 	main1, pre1 := splitPrerelease(v1)
 	main2, pre2 := splitPrerelease(v2)
 
@@ -1045,26 +1045,48 @@ func compareVersions(v1, v2 string) int {
 		maxLen = len(parts2)
 	}
 	for i := 0; i < maxLen; i++ {
-		n1, _ := strconv.Atoi(getPart(parts1, i))
-		n2, _ := strconv.Atoi(getPart(parts2, i))
-		if n1 < n2 {
-			return -1
+		p1 := getPart(parts1, i)
+		p2 := getPart(parts2, i)
+		n1, s1 := splitNumericSuffix(p1)
+		n2, s2 := splitNumericSuffix(p2)
+		if n1 != n2 {
+			if n1 < n2 {
+				return -1
+			}
+			return 1
 		}
-		if n1 > n2 {
+		// Числа в позиции совпали — сравниваем буквенный суффикс
+		// ("NE", "rc1", "beta" и т.п.). Это нужно для вариантов вроде
+		// "3.3.0NE" vs "3.3.1NE": раньше strconv.Atoi("1NE") давал 0,
+		// и версии считались равными, из-за чего обновления не приходили.
+		if s1 != s2 {
+			if s1 < s2 {
+				return -1
+			}
 			return 1
 		}
 	}
-	// Основные версии равны: pre-release < релиза
 	if pre1 == "" && pre2 == "" {
 		return 0
 	}
 	if pre1 == "" {
-		return 1 // v1 — релиз, v2 — pre-release
+		return 1
 	}
 	if pre2 == "" {
 		return -1
 	}
 	return strings.Compare(pre1, pre2)
+}
+
+// splitNumericSuffix разбивает часть версии на числовой префикс и буквенный
+// суффикс: "1NE" -> (1, "NE"), "0" -> (0, ""), "3" -> (3, "").
+func splitNumericSuffix(s string) (int, string) {
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	n, _ := strconv.Atoi(s[:i])
+	return n, s[i:]
 }
 
 func splitPrerelease(v string) (main, pre string) {
@@ -1335,4 +1357,24 @@ func (app *App) getIconForButton(text string) fyne.Resource {
 		return app.loadIconResource("skip", "assets/buttons/skip.png")
 	}
 	return nil
+}
+
+// appendVariantSuffix добавляет суффикс установленного варианта
+// к базовому имени, если в кэше профиля для этого мода он есть.
+// Используется и modDisplayName, и refreshModList.
+func (app *App) appendVariantSuffix(baseName, folder, urlStr string) string {
+	if urlStr == "" || baseName == "" {
+		return baseName
+	}
+	modID := helpers.ExtractModIDFromURL(urlStr)
+	if modID == 0 {
+		return baseName
+	}
+	cacheKey := fmt.Sprintf("%d:%s", modID, folder)
+	if info, ok := app.getCachedVersion(cacheKey); ok && info.VariantName != "" {
+		if !strings.Contains(strings.ToLower(baseName), strings.ToLower(info.VariantName)) {
+			return strings.TrimSpace(baseName + " " + info.VariantName)
+		}
+	}
+	return baseName
 }

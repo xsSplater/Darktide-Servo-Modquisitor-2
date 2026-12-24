@@ -12767,6 +12767,20 @@
 		"zh-hans": "值",
 		"zh-hant": "值"
 	},
+	"variant_label": {
+		"en": "Variant",
+		"ru": "Вариант",
+		"de": "Variante",
+		"es": "Variante",
+		"fr": "Variante",
+		"it": "Variante",
+		"ja": "バリエーション",
+		"ko": "변형",
+		"pl": "Wariant",
+		"pt-br": "Variante",
+		"zh-hans": "变体",
+		"zh-hant": "變體"
+	},
 	"version_check_failed": {
 		"de": "Versionsprüfung für %s fehlgeschlagen: %v",
 		"en": "Failed to check version for %s: %v",

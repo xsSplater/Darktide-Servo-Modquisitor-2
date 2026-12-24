@@ -79,6 +79,15 @@ func (app *App) refreshModList() {
 
 	mods := checks.GetModsInfo(lang, forceEnglish)
 
+	// Суффикс установленного варианта (например, "(No 3D Editor)") —
+	// через общий хелпер, чтобы логика не дублировалась.
+	for i := range mods {
+		if mods[i].IsSystem || mods[i].URL == "" {
+			continue
+		}
+		mods[i].DisplayName = app.appendVariantSuffix(mods[i].DisplayName, mods[i].Name, mods[i].URL)
+	}
+
 	// Multi-select flags — чистое UI-состояние, живёт только в app.allMods.
 	// GetModsInfo всегда возвращает Selected=false, поэтому любой refresh
 	// (сохранение заметки, смена языка/темы, установка мода) молча стирал
@@ -1270,7 +1279,7 @@ func (app *App) InstallModFromArchive(archivePath string, activate bool, knownVe
 		if manual {
 			source = "manual"
 		}
-		app.cacheInstalledVersion(modID, installedName, version, source)
+		app.cacheInstalledVersion(modID, installedName, version, source, archivePath)
 
 		return installedName, version, nil
 	}
@@ -1297,7 +1306,7 @@ func (app *App) InstallModFromArchive(archivePath string, activate bool, knownVe
 
 					// Кешируем ДО обновления UI
 					source := "nexus"
-					app.cacheInstalledVersion(modID, modNameToUpdate, version, source)
+					app.cacheInstalledVersion(modID, modNameToUpdate, version, source, archivePath)
 
 					app.finalizeModInstallUI(modNameToUpdate, modID, activate, archivePath)
 					return modNameToUpdate, version, nil
@@ -1321,7 +1330,7 @@ func (app *App) InstallModFromArchive(archivePath string, activate bool, knownVe
 	if manual {
 		source = "manual"
 	}
-	app.cacheInstalledVersion(modID, installedName, version, source)
+	app.cacheInstalledVersion(modID, installedName, version, source, archivePath)
 
 	// 6. Обновляем UI и активируем мод.
 	app.finalizeModInstallUI(installedName, modID, activate, archivePath)
@@ -1726,43 +1735,92 @@ func (app *App) installModsSubfolder(tmpDir, modsPath string) ([]string, error) 
 // Для первой установки неизвестного мода (записи в DB нет) разбор
 // имени файла — единственная зацепка, поэтому он остаётся как fallback.
 func (app *App) resolveModIDAndVersion(archivePath, installedName, knownVersion string, manual bool) (int, string) {
-	modID := 0
-	version := knownVersion
+	// ─── modID: определяем, какая страница Nexus сейчас является
+	// источником этого мода. Логика важна для форков и временных
+	// обновлений: автор оригинала мог забросить мод, кто-то другой
+	// выложил фикс на СВОЕЙ странице, папка на диске при этом та же
+	// (mod1). В базе данных одна запись на папку — значит, URL в
+	// базе должен указывать на ТУ страницу, откуда установлен текущий
+	// файл. Иначе update-check будет стучаться на мёртвую страницу
+	// или, хуже, предложит «обновиться» до несовместимой версии с
+	// оригинала.
 
-	// 1. ModID — база по имени папки. Самый надёжный источник,
-	// потому что folder в DB и имя папки на диске совпадают по
-	// определению.
+	idFromFile := 0
+	fileVersion := ""
+	if id, v, ok := extractVersionAndModIDFromFilename(archivePath); ok && id != 0 {
+		idFromFile = id
+		fileVersion = v
+	}
+
+	idFromDB := 0
 	if entry := checks.GetModDBEntry(installedName); entry != nil && entry.URL != "" {
-		modID = helpers.ExtractModIDFromURL(entry.URL)
+		idFromDB = helpers.ExtractModIDFromURL(entry.URL)
 	}
 
-	// 2. Имя файла — только если мода нет в базе (первая установка
-	// чего-то нового). Для NXM-flow сюда тоже заходим как fallback,
-	// если API не отдал версию.
-	if modID == 0 {
-		if idFromFile, v, ok := extractVersionAndModIDFromFilename(archivePath); ok && idFromFile != 0 {
-			modID = idFromFile
-			// Версию из имени файла доверяем только в NXM-flow.
-			// Для ручной установки неизвестного мода — тоже берём,
-			// спросить всё равно не у кого.
-			if v != "" && v != "unknown" && version == "" {
-				version = v
+	modID := 0
+	switch {
+	case idFromFile != 0 && idFromDB != 0 && idFromFile != idFromDB:
+		// Разные страницы для одной папки — это установка форка
+		// или временного обновления. Берём filename (реальность
+		// сейчас), а базу обновим ниже.
+		modID = idFromFile
+		app.appendLogToFile(fmt.Sprintf(
+			"resolveModIDAndVersion: %q now points to mods/%d (was mods/%d) — updating DB URL",
+			installedName, idFromFile, idFromDB))
+
+		// Обновляем URL в базе. Следующий refreshModList и
+		// checkNexusUpdates увидят новую страницу.
+		if entry := checks.GetModDBEntry(installedName); entry != nil {
+			updated := *entry
+			updated.URL = fmt.Sprintf(NexusModIDLink, idFromFile)
+			checks.UpdateModDBEntry(updated)
+			if err := checks.SaveModDatabase(); err != nil {
+				app.appendLogToFile(fmt.Sprintf(
+					"resolveModIDAndVersion: failed to save DB after URL change: %v", err))
 			}
+
+			// Синхронизируем in-memory копию modDatabase в App, чтобы
+			// refreshModList сразу видел новый URL. Без этого
+			// GetModsInfo (который читает checks'у) уже увидит
+			// обновление, но app.modDatabase останется со старым —
+			// до следующей загрузки базы с диска.
+			newDB := checks.GetModDBList()
+			app.modsMutex.Lock()
+			app.modDatabase = newDB
+			app.modsMutex.Unlock()
 		}
+
+		// Чистим старую запись кэша версий. Она указывает на
+		// удалённую страницу; держать её — путаница в UI и
+		// бесполезное место. Если пользователь потом вернётся на
+		// оригинал — она пересоздастся с актуальной версией при
+		// установке.
+		oldCacheKey := fmt.Sprintf("%d:%s", idFromDB, installedName)
+		app.versionCache.Delete(oldCacheKey)
+		app.saveNexusVersionCache()
+
+	case idFromDB != 0:
+		// Обычный случай: DB уже знает про этот мод, filename либо
+		// без modID (пользователь переименовал), либо с тем же modID.
+		modID = idFromDB
+
+	case idFromFile != 0:
+		// Первая установка: DB пустая, берём из имени файла.
+		modID = idFromFile
 	}
 
-	// 3. Если версии всё ещё нет:
+	// Версия — известная (из batch/пользователя), иначе из имени файла.
+	version := knownVersion
+	if version == "" && fileVersion != "" && fileVersion != "unknown" {
+		version = fileVersion
+	}
 	if version == "" {
 		if manual {
-			// Пользователь сам закинул архив — пусть введёт версию.
 			version = app.promptUserForVersion(installedName)
 		} else {
-			// Установка из Nexus. Не блокируем — ставим "unknown",
-			// пользователь поправит кнопкой «Edit version» при желании.
 			version = "unknown"
 		}
 	}
-	// Если modID всё ещё 0, но это autopatch — подставляем 709.
 	if modID == 0 && installedName == "autopatch" {
 		modID = 709
 	}
@@ -1824,15 +1882,56 @@ func (app *App) finalizeModInstallUI(installedName string, modID int, activate b
 	})
 }
 
-// cacheInstalledVersion сохраняет версию мода в кеше и, для системных
-// модов (base/dmf), синхронизирует кеш с локальными файлами.
-func (app *App) cacheInstalledVersion(modID int, installedName, version string, source string) {
+// cacheInstalledVersion сохраняет версию и данные установленного
+// файла/варианта. archivePath нужен, чтобы извлечь имя файла,
+// стабильный паттерн ветки и суффикс варианта (например,
+// "(No 3D Editor)"). Это позволяет различать несколько файлов
+// одного мода, распаковывающихся в одну и ту же папку.
+func (app *App) cacheInstalledVersion(modID int, installedName, version string, source string, archivePath string) {
 	if version != "" && modID != 0 {
 		cacheKey := fmt.Sprintf("%d:%s", modID, installedName)
 		if source == "" {
 			source = "manual"
 		}
-		app.cacheModVersion(cacheKey, installedName, version, 0, source, 0)
+
+		fileName := ""
+		pattern := ""
+		variantName := ""
+		if archivePath != "" {
+			fileName = filepath.Base(archivePath)
+			// Сравниваем с английским именем из БД, чтобы суффикс
+			// варианта не зависел от текущего языка интерфейса.
+			baseEN := ""
+			if e := checks.GetModDBEntry(installedName); e != nil {
+				baseEN = e.Name["en"]
+			}
+			pattern, variantName = extractStablePatternAndVariant(fileName, modID, baseEN)
+		}
+
+		existing, hasExisting := app.getCachedVersion(cacheKey)
+		info := ModVersionInfo{
+			Timestamp:   0,
+			Version:     version,
+			Folder:      installedName,
+			Source:      source,
+			InstalledAt: time.Now().Unix(),
+			FilePattern: pattern,
+			FileName:    fileName,
+			VariantName: variantName,
+		}
+		// Если по какой-то причине паттерн не извлёкся (пустое имя
+		// файла), но в старой записи он был — не теряем его.
+		if info.FilePattern == "" && hasExisting {
+			info.FilePattern = existing.FilePattern
+		}
+		if info.FileName == "" && hasExisting {
+			info.FileName = existing.FileName
+		}
+		// VariantName намеренно не сохраняем старый: если
+		// переставляем Main поверх No 3D Editor, variantName должен
+		// стать пустым (Main), а не остаться "(No 3D Editor)".
+		app.setCachedVersion(cacheKey, info)
+		app.saveNexusVersionCache()
 	}
 	if installedName == "base" || installedName == "dmf" {
 		app.syncVersionCache()

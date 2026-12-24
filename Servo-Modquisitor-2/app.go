@@ -92,6 +92,21 @@ type ModVersionInfo struct {
 	Folder      string `json:"folder"`
 	Source      string `json:"source,omitempty"`
 	InstalledAt int64  `json:"installed_at,omitempty"`
+
+	// Данные установленного файла/варианта (per-profile).
+	// Нужны для модов, у которых несколько файлов на Nexus
+	// распаковываются в одну и ту же папку (Main / Optional /
+	// Miscellaneous варианты с одинаковым folder).
+	//
+	// FilePattern — стабильный нормализованный паттерн ветки,
+	//   например "enemiesimproved809" или
+	//   "enemiesimprovedno3deditor809". Используется при проверке
+	//   обновлений, чтобы не перескочить на другой вариант.
+	// FileName — исходное имя скачанного архива (для отладки/лога).
+	// VariantName — суффикс варианта для UI, например "(No 3D Editor)".
+	FilePattern string `json:"file_pattern,omitempty"`
+	FileName    string `json:"file_name,omitempty"`
+	VariantName string `json:"variant_name,omitempty"`
 }
 
 // App — корневой объект приложения.
@@ -189,9 +204,9 @@ type App struct {
 	consoleScroll      *container.Scroll
 	descExtraContainer *fyne.Container
 
-	screenBgRect      *widget.ThemedRectangle
-	headerBoxBgRect   *widget.ThemedRectangle
-	tipBgRect         *canvas.Rectangle
+	screenBgRect    *widget.ThemedRectangle
+	headerBoxBgRect *widget.ThemedRectangle
+	// tipBgRect         *canvas.Rectangle
 	topPanelBgRect    *widget.ThemedRectangle
 	managePanelBgRect *widget.ThemedRectangle
 	descCardBgRect    *widget.ThemedRectangle
@@ -234,7 +249,7 @@ type App struct {
 	toggleOffIcon     fyne.Resource
 	toggleOnIcon      fyne.Resource
 
-	statusLabel   *widget.Label
+	// statusLabel   *widget.Label
 	moveLabel     *widget.Label
 	descAuthor    *widget.Label
 	descInstalled *widget.Label
@@ -272,14 +287,23 @@ type App struct {
 	descVersionGrid       *fyne.Container
 	descVersionLblVersion *widget.Label
 	descVersionValVersion *widget.Label
-	descVersionLblLatest  *widget.Label
-	descVersionValLatest  *widget.Label
-	descVersionLblOrig    *widget.Label
-	descVersionValOrig    *widget.Label
-	descVersionLblUpd     *widget.Label
-	descVersionValUpd     *widget.Label
-	descCategoryVal       *widget.Label
-	descCategoryLbl       *widget.Label
+	// Строка «Вариант» в блоке версий правой карточки.
+	// Показывает ModVersionInfo.VariantName (например, "(No 3D Editor)")
+	// для модов, у которых на Nexus несколько файлов распаковываются
+	// в одну папку. Для Main-варианта строка скрыта целиком —
+	// отсутствие строки = «это основной файл».
+	descVariantLbl *widget.Label
+	descVariantVal *widget.Label
+	descVariantRow *fyne.Container
+
+	descVersionLblLatest *widget.Label
+	descVersionValLatest *widget.Label
+	descVersionLblOrig   *widget.Label
+	descVersionValOrig   *widget.Label
+	descVersionLblUpd    *widget.Label
+	descVersionValUpd    *widget.Label
+	descCategoryVal      *widget.Label
+	descCategoryLbl      *widget.Label
 
 	// ─── Thumbnail в правой карточке описания ─────────────────────
 	// descThumbnailBox — фиксированного размера контейнер с фоном-

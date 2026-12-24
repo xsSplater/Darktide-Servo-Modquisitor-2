@@ -49,17 +49,29 @@ func (v VBoxWithSpacing) Layout(objects []fyne.CanvasObject, size fyne.Size) {
 	if len(objects) == 0 {
 		return
 	}
+	// Считаем только видимые объекты — иначе скрытые (например,
+	// строка «Variant», когда у мода один файл) занимают пустое
+	// место в раскладке. Стандартные Fyne-лэйауты (VBoxLayout и
+	// т.п.) тоже это делают; наш кастомный раньше не делал.
+	var visible []fyne.CanvasObject
 	var totalHeight float32
 	for _, obj := range objects {
+		if !obj.Visible() {
+			continue
+		}
+		visible = append(visible, obj)
 		totalHeight += obj.MinSize().Height
 	}
-	totalHeight += v.Spacing * float32(len(objects)-1)
+	if len(visible) == 0 {
+		return
+	}
+	totalHeight += v.Spacing * float32(len(visible)-1)
 
 	y := (size.Height - totalHeight) / 2
 	if y < 0 {
 		y = 0
 	}
-	for _, obj := range objects {
+	for _, obj := range visible {
 		minSize := obj.MinSize()
 		obj.Resize(fyne.NewSize(size.Width, minSize.Height))
 		obj.Move(fyne.NewPos(0, y))
@@ -73,14 +85,22 @@ func (v VBoxWithSpacing) MinSize(objects []fyne.CanvasObject) fyne.Size {
 	}
 	var maxWidth float32
 	var totalHeight float32
+	var count int
 	for _, obj := range objects {
+		if !obj.Visible() {
+			continue
+		}
+		count++
 		min := obj.MinSize()
 		if min.Width > maxWidth {
 			maxWidth = min.Width
 		}
 		totalHeight += min.Height
 	}
-	totalHeight += v.Spacing * float32(len(objects)-1)
+	if count == 0 {
+		return fyne.NewSize(0, 0)
+	}
+	totalHeight += v.Spacing * float32(count-1)
 	return fyne.NewSize(maxWidth, totalHeight)
 }
 
@@ -1871,6 +1891,8 @@ func (app *App) buildDescriptionCard() fyne.CanvasObject {
 	// его здесь, чтобы не плодить по два ключа на каждую строку.
 	app.descVersionLblVersion = widget.NewLabel("")
 	app.descVersionValVersion = widget.NewLabel("")
+	app.descVariantLbl = widget.NewLabel("")
+	app.descVariantVal = widget.NewLabel("")
 	app.descVersionLblLatest = widget.NewLabel("")
 	app.descVersionValLatest = widget.NewLabel("")
 	app.descVersionLblOrig = widget.NewLabel("")
@@ -1887,15 +1909,23 @@ func (app *App) buildDescriptionCard() fyne.CanvasObject {
 	// и значением справа. Фиксированная ширина через Spacer нужна,
 	// чтобы значения начинались в одной вертикали (как в FormLayout),
 	// но без его внутренних theme.Padding() — их мы не контролируем.
-	makeVersionRow := func(lbl, val *widget.Label) fyne.CanvasObject {
+	makeVersionRow := func(lbl, val *widget.Label) *fyne.Container {
 		lblSpacer := helpers.NewFixedSpacer(versionLabelColWidth, 1)
 		lblCol := container.NewStack(lblSpacer, lbl)
 		return container.NewBorder(nil, nil, lblCol, nil, val)
 	}
 
+	// Строка «Variant» — по умолчанию скрыта. updateDescriptionForMod
+	// покажет её только если в кэше профиля есть VariantName (то есть
+	// установлен не-Main файл). VBoxWithSpacing уважает Visible() и
+	// не оставит пустого места для скрытой строки.
+	app.descVariantRow = makeVersionRow(app.descVariantLbl, app.descVariantVal)
+	app.descVariantRow.Hide()
+
 	app.descVersionGrid = container.New(
 		&VBoxWithSpacing{Spacing: SpacingText15},
 		makeVersionRow(app.descVersionLblVersion, app.descVersionValVersion),
+		app.descVariantRow,
 		makeVersionRow(app.descVersionLblLatest, app.descVersionValLatest),
 		makeVersionRow(app.descVersionLblOrig, app.descVersionValOrig),
 		makeVersionRow(app.descVersionLblUpd, app.descVersionValUpd),
@@ -2471,6 +2501,12 @@ func (app *App) updateDescriptionForMod(name string) {
 	if app.descVersionValVersion != nil {
 		app.descVersionValVersion.SetText("")
 	}
+	if app.descVariantVal != nil {
+		app.descVariantVal.SetText("")
+	}
+	if app.descVariantRow != nil {
+		app.descVariantRow.Hide()
+	}
 	if app.descVersionValLatest != nil {
 		app.descVersionValLatest.SetText("")
 	}
@@ -2497,6 +2533,18 @@ func (app *App) updateDescriptionForMod(name string) {
 			app.descVersionValVersion.SetText(info.Version)
 			if latest, ok := app.getLatestVersion(cacheKey); ok && latest != "" {
 				app.descVersionValLatest.SetText(latest)
+			}
+			// Variant — показываем строку только если в кэше есть
+			// VariantName. Для Main-варианта пусто → строка скрыта.
+			if info.VariantName != "" && app.descVariantRow != nil && app.descVariantVal != nil {
+				app.descVariantVal.SetText(info.VariantName)
+				app.descVariantRow.Show()
+				// Обязательно — VBoxWithSpacing пересчитывает раскладку
+				// только по Refresh. Show/Hide на дочернем элементе
+				// не триггерит пересчёт родителя.
+				if app.descVersionGrid != nil {
+					app.descVersionGrid.Refresh()
+				}
 			}
 		}
 	}
@@ -3931,6 +3979,9 @@ func (app *App) updateDescriptionThumbnail(mod checks.ModInfo) {
 func (app *App) refreshDescStaticLabels() {
 	if app.descVersionLblVersion != nil {
 		app.descVersionLblVersion.SetText(app.msg("table_lbl_version"))
+	}
+	if app.descVariantLbl != nil {
+		app.descVariantLbl.SetText(app.msg("variant_label") + ":")
 	}
 	if app.descVersionLblLatest != nil {
 		app.descVersionLblLatest.SetText(app.msg("table_lbl_latest"))

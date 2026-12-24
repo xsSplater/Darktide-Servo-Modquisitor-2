@@ -235,26 +235,21 @@ func (app *App) downloadAndInstallBatchItem(ctx context.Context, item *BatchItem
 	tempDir := app.getProgramTempDir()
 	destPath := filepath.Join(tempDir, filename)
 
-	// Передаем ctx в функцию скачивания
 	if err := app.DownloadFileWithProgress(ctx, directURL, destPath, nil); err != nil {
 		os.Remove(destPath)
 		return fmt.Errorf("download: %w", err)
 	}
 
-	installedName, installedVersion, err := app.InstallModFromArchive(destPath, true, item.Version, item.ID)
+	// InstallModFromArchive → finalizeModInstallUI → cacheInstalledVersion
+	// уже сохранил версию, FilePattern и VariantName в кэш профиля.
+	// Дублировать через cacheModVersion не нужно: она создаёт новый
+	// ModVersionInfo без этих полей и затирает их.
+	_, _, err = app.InstallModFromArchive(destPath, true, item.Version, item.ID)
 	os.Remove(destPath)
 	if err != nil {
 		return fmt.Errorf("install: %w", err)
 	}
 
-	ver := installedVersion
-	if ver == "" {
-		ver = item.Version
-	}
-	if installedName != "" && ver != "" {
-		cacheKey := fmt.Sprintf("%d:%s", item.NexusModID, installedName)
-		app.cacheModVersion(cacheKey, installedName, ver, time.Now().Unix(), "nexus", 0)
-	}
 	return nil
 }
 

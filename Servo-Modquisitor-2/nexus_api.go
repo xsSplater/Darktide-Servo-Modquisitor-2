@@ -423,6 +423,94 @@ func (app *App) getFileInfoByID(modID, fileID string) (*FileInfo, error) {
 	}, nil
 }
 
+// extractVariantSuffix вычисляет суффикс варианта относительно базового
+// английского имени мода.
+//
+//	"Enemies Improved (No 3D Editor)", "Enemies Improved" -> "(No 3D Editor)"
+//	"Enemies Improved", "Enemies Improved"               -> ""
+//	"Какое-то имя", "Enemies Improved"                   -> "Какое-то имя"
+func extractVariantSuffix(prefix, baseDisplayName string) string {
+	prefix = strings.TrimSpace(prefix)
+	if prefix == "" {
+		return ""
+	}
+	if baseDisplayName != "" {
+		lp := strings.ToLower(prefix)
+		lb := strings.ToLower(baseDisplayName)
+		if strings.HasPrefix(lp, lb) {
+			suf := strings.TrimSpace(prefix[len(baseDisplayName):])
+			// Убираем ведущие разделители
+			suf = strings.TrimLeft(suf, " -_:")
+			return suf
+		}
+	}
+	return prefix
+}
+
+// extractStablePatternAndVariant извлекает из имени файла стабильный
+// паттерн ветки (без версии/даты/случайного хэша) и суффикс варианта.
+//
+// Опорная точка — modID: берём всё до конца вхождения modID включительно
+// и нормализуем (только a-z0-9).
+//
+//	"Enemies Improved 809 3.3.0 ...zip", 809, "Enemies Improved"
+//	  -> "enemiesimproved809", ""
+//	"Enemies Improved (No 3D Editor) 809 3.3.0NE ...zip", 809, "Enemies Improved"
+//	  -> "enemiesimprovedno3deditor809", "(No 3D Editor)"
+func extractStablePatternAndVariant(fileName string, modID int, baseDisplayName string) (pattern, variantName string) {
+	base := filepath.Base(fileName)
+	if ext := filepath.Ext(base); ext != "" {
+		base = strings.TrimSuffix(base, ext)
+	}
+	if modID > 0 {
+		idStr := strconv.Itoa(modID)
+		// Ищем modID как отдельное число (не часть другого числа).
+		re := regexp.MustCompile(`(^|[^0-9])` + idStr + `([^0-9]|$)`)
+		if loc := re.FindStringIndex(base); loc != nil {
+			sub := base[loc[0]:loc[1]]
+			idx := strings.Index(sub, idStr)
+			if idx != -1 {
+				idStart := loc[0] + idx
+				idEnd := idStart + len(idStr)
+
+				prefixWithID := base[:idEnd]
+				pattern = normalizeForPattern(prefixWithID)
+
+				prefixNoID := strings.TrimRight(base[:idStart], " -_")
+				variantName = extractVariantSuffix(prefixNoID, baseDisplayName)
+
+				if pattern != "" {
+					return pattern, variantName
+				}
+			}
+		}
+	}
+
+	// Fallback: если modID в имени не нашли — берём первые слова до
+	// первого токена, похожего на версию/дату.
+	tokens := strings.Fields(base)
+	var keep []string
+	for _, t := range tokens {
+		if isDateToken(t) {
+			break
+		}
+		if isVersionToken(t) && len(keep) > 0 {
+			break
+		}
+		// Токены вида "3D" не считаем версией (нет точки и это не чистое число)
+		if isVersionToken(t) && (strings.Contains(t, ".") || isNumeric(t)) {
+			break
+		}
+		keep = append(keep, t)
+	}
+	if len(keep) > 0 {
+		prefix := strings.Join(keep, " ")
+		pattern = normalizeForPattern(prefix)
+		variantName = extractVariantSuffix(prefix, baseDisplayName)
+	}
+	return pattern, variantName
+}
+
 func normalizeForPattern(s string) string {
 	var b strings.Builder
 	for _, ch := range s {
@@ -479,10 +567,29 @@ func (app *App) getFileInfoByFolderPattern(modID int, folderName string) (*FileI
 		return nil, fmt.Errorf("no files found for mod %d", modID)
 	}
 
-	// Определяем шаблон поиска: если в базе есть nexus_file_pattern - используем его, иначе имя папки
-	pattern := folderName
-	if p := checks.GetNexusFilePattern(folderName); p != "" {
-		pattern = p
+	// Определяем шаблон поиска.
+	//
+	// Приоритет:
+	//   1) Паттерн установленного варианта из кэша версий профиля
+	//      (например, "enemiesimprovedno3deditor809").
+	//   2) Дефолтный паттерн из mod_database.json.
+	//   3) Имя папки (fallback).
+	//
+	// Это ключевой момент для модов с несколькими файлами в одной
+	// папке: если у пользователя стоит "(No 3D Editor)", проверка
+	// обновлений должна искать обновления именно в ветке No 3D Editor,
+	// а не в Main.
+	pattern := ""
+	cacheKey := fmt.Sprintf("%d:%s", modID, folderName)
+	if cached, ok := app.getCachedVersion(cacheKey); ok && cached.FilePattern != "" {
+		pattern = cached.FilePattern
+	}
+	if pattern == "" {
+		if p := checks.GetNexusFilePattern(folderName); p != "" {
+			pattern = p
+		} else {
+			pattern = folderName
+		}
 	}
 	normalizedPattern := normalizeForPattern(pattern)
 
@@ -608,18 +715,25 @@ func (app *App) autoAddModToDatabase(modID int, folderName string, fileName ...s
 		}
 	}
 
-	// Извлекаем паттерн из имени файла, если передан
+	// Извлекаем стабильный паттерн из имени файла, если передан.
+	// Важно: старое extractPatternFromFilename брало только первое
+	// слово ("enemies" для "Enemies Improved..."), из-за чего паттерн
+	// матчил сразу все варианты файла (Main и No 3D Editor). Теперь
+	// берём часть имени до modID включительно и нормализуем —
+	// "enemiesimproved809" vs "enemiesimprovedno3deditor809".
 	pattern := ""
 	if len(fileName) > 0 && fileName[0] != "" {
-		pattern = extractPatternFromFilename(fileName[0])
+		baseEN := ""
+		if e := checks.GetModDBEntry(folderName); e != nil {
+			baseEN = e.Name["en"]
+		}
+		pattern, _ = extractStablePatternAndVariant(fileName[0], modID, baseEN)
 	}
 	if pattern == "" {
-		// fallback: используем первое слово из folderName
-		parts := strings.Fields(folderName)
-		if len(parts) > 0 {
-			pattern = strings.ToLower(parts[0])
-		}
+		// fallback: имя папки + modID
+		pattern = normalizeForPattern(fmt.Sprintf("%s %d", folderName, modID))
 	}
+
 	if pattern != "" {
 		entry.NexusFilePattern = pattern
 		app.appendLogToFile(fmt.Sprintf(app.msg("log_autosaved_stable_pattern"), folderName, pattern))
