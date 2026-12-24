@@ -358,6 +358,10 @@ type App struct {
 	// (чтобы пользователь мог снова увидеть окно, если не залогинился)
 	// или при успешном логине (saveOAuthTokens).
 	authExpiredHandled atomic.Bool
+	// batchActive == true, пока runBatchRunner обрабатывает батч.
+	// В этом режиме finalizeModInstallUI НЕ трогает UI на каждый мод:
+	// runBatchRunner в конце сам делает один refreshModList + sync + save.
+	batchActive atomic.Bool
 
 	// ─── Лог ───────────────────────────────────────────────────────
 	logFile   *os.File

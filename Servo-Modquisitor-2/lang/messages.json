@@ -783,6 +783,20 @@
 		"zh-hans": "等待开始…",
 		"zh-hant": "等待開始…"
 	},
+	"batch_waiting_manual": {
+		"de": "Warte auf manuellen Download: %s (3 Min.)",
+		"en": "Waiting for manual download: %s (3 min)",
+		"es": "Esperando descarga manual: %s (3 min)",
+		"fr": "En attente de téléchargement manuel : %s (3 min)",
+		"it": "In attesa di download manuale: %s (3 min)",
+		"ja": "手動ダウンロードを待機中: %s（3分）",
+		"ko": "수동 다운로드 대기 중: %s (3분)",
+		"pl": "Oczekiwanie na ręczne pobranie: %s (3 min)",
+		"pt-br": "Aguardando download manual: %s (3 min)",
+		"ru": "Ожидание ручного скачивания: %s (3 мин)",
+		"zh-hans": "等待手动下载：%s（3分钟）",
+		"zh-hant": "等待手動下載：%s（3分鐘）"
+	},
 	"before": {
 		"de": "Vor",
 		"en": "Before",
@@ -7812,6 +7826,20 @@
 		"ru": "Открыть папку профилей",
 		"zh-hans": "打开配置文件文件夹",
 		"zh-hant": "開啟設定檔資料夾"
+	},
+	"menu_open_program_folder": {
+		"de": "Programmordner öffnen",
+		"en": "Open program folder",
+		"es": "Abrir carpeta del programa",
+		"fr": "Ouvrir le dossier du programme",
+		"it": "Apri cartella del programma",
+		"ja": "プログラムフォルダを開く",
+		"ko": "프로그램 폴더 열기",
+		"pl": "Otwórz folder programu",
+		"pt-br": "Abrir pasta do programa",
+		"ru": "Открыть папку с программой",
+		"zh-hans": "打开程序文件夹",
+		"zh-hant": "開啟程式資料夾"
 	},
 	"menu_open_smq_page": {
 		"de": "SMQ-Seite öffnen [Nexus]",

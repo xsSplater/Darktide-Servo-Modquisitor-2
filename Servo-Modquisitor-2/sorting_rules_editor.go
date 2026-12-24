@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -40,11 +41,21 @@ type TreeRow struct {
 
 type tabContext struct {
 	Refresh func()
-	Add     func() // «+ After» / «+ Dependent» / «+ Add»
-	AddAlt  func() // «+ Before» / «+ Required» (nil если не применимо)
+	Add     func()
+	AddAlt  func()
 	Remove  func()
 	Up      func()
 	Down    func()
+	// CaptureSelection вызывается ДО сортировки/refresh'а. Возвращает
+	// непрозрачный identity, по которому RestoreSelection потом найдёт
+	// тот же элемент в уже отсортированной таблице. Может вернуть nil,
+	// если ничего не выделено.
+	CaptureSelection func() interface{}
+	// RestoreSelection вызывается ПОСЛЕ refresh'а. Ищет элемент по
+	// identity, прокручивает к нему и выделяет. При успехе Select
+	// триггерит OnSelected → правая панель обновляется сама. При
+	// неудаче — снимает выделение и явно вызывает updateRightPanel("").
+	RestoreSelection func(identity interface{})
 }
 
 // ─── Утилиты ─────────────────────────────────────────────────────
@@ -109,8 +120,21 @@ func filterLoadOrder(rules []checks.LoadOrderRule) []checks.LoadOrderRule {
 		if len(afters) == 0 {
 			continue
 		}
+		// Сортируем список after (порядок внутри after не важен для
+		// sorter'а — это набор ограничений «before < each after»).
+		sortStringsCI(afters)
 		out = append(out, checks.LoadOrderRule{Before: before, After: afters})
 	}
+	// Сортируем группы по полю Before без учёта регистра.
+	// Порядок групп не влияет на sorter — это просто список наборов
+	// ограничений, — но так JSON остаётся стабильным, а новые
+	// правила вида "A La Mode" не оказываются в конце файла.
+	// SliceStable: при совпадении ключа (маловероятно, но если в
+	// базе окажутся две записи с Before, отличающиеся только
+	// регистром) сохраняется исходный порядок.
+	sort.SliceStable(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Before) < strings.ToLower(out[j].Before)
+	})
 	return out
 }
 
@@ -144,12 +168,19 @@ func filterDependencies(deps []checks.Dependency) []checks.Dependency {
 		if len(dependents) == 0 {
 			continue
 		}
+		sortStringsCI(dependents)
 		out = append(out, checks.Dependency{
 			Required:    required,
 			RequiredURL: urlByReq[required],
 			Dependents:  dependents,
 		})
 	}
+	// Сортируем сами группы по полю Required без учёта регистра —
+	// так JSON остаётся стабильным и новая группа не оказывается
+	// в конце файла.
+	sort.SliceStable(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Required) < strings.ToLower(out[j].Required)
+	})
 	return out
 }
 
@@ -193,6 +224,19 @@ func dedupStrings(in []string) []string {
 		out = append(out, s)
 	}
 	return out
+}
+
+// sortStringsCI сортирует слайс строк без учёта регистра.
+// Стабильная сортировка — при равенстве (например, "Audio" и "audio" —
+// на Linux это могут быть разные папки) сохраняется исходный порядок.
+// Пустые и одноэлементные слайсы не трогаем.
+func sortStringsCI(in []string) {
+	if len(in) < 2 {
+		return
+	}
+	sort.SliceStable(in, func(i, j int) bool {
+		return strings.ToLower(in[i]) < strings.ToLower(in[j])
+	})
 }
 
 // ─── Главное окно ────────────────────────────────────────────────
@@ -563,12 +607,36 @@ func (app *App) showSortingRulesEditor() {
 
 	// ─── Глобальные кнопки ──────────────────────────────────────
 	saveBtn = NewIconButton(app.loadIconResource("save", "assets/buttons/save.png"), func() {
+		// Захватываем выделение ДО сортировки: после сортировки
+		// индексы поменяются, но identity (имя мода + его группа)
+		// сохранится. RestoreSelection потом найдёт мод на новом месте.
+		var capturedIdentity interface{}
+		if activeCtx != nil && activeCtx.CaptureSelection != nil {
+			capturedIdentity = activeCtx.CaptureSelection()
+		}
 		// Чистим пустые группы, пустые desc.
+		// filterLoadOrder/filterDependencies теперь ещё и сортируют
+		// вложенные списки (after, dependents) без учёта регистра.
 		state.Data.LoadOrder = filterLoadOrder(state.Data.LoadOrder)
 		state.Data.Dependencies = filterDependencies(state.Data.Dependencies)
+
 		state.Data.ObsoleteMods = dedupStrings(state.Data.ObsoleteMods)
+		// obsolete_mods — множество устаревших модов, порядок не важен.
+		sortStringsCI(state.Data.ObsoleteMods)
+
 		state.Data.MandatoryOrder = dedupStrings(state.Data.MandatoryOrder)
+
 		cleanDescs(state.Data.IncompatiblePairs)
+		// Сортируем пары несовместимости по (mod1, mod2) без учёта регистра.
+		sort.SliceStable(state.Data.IncompatiblePairs, func(i, j int) bool {
+			am1 := strings.ToLower(state.Data.IncompatiblePairs[i].Mod1)
+			bm1 := strings.ToLower(state.Data.IncompatiblePairs[j].Mod1)
+			if am1 != bm1 {
+				return am1 < bm1
+			}
+			return strings.ToLower(state.Data.IncompatiblePairs[i].Mod2) <
+				strings.ToLower(state.Data.IncompatiblePairs[j].Mod2)
+		})
 
 		outData, err := json.MarshalIndent(state.Data, "", "\t")
 		if err != nil {
@@ -630,10 +698,19 @@ func (app *App) showSortingRulesEditor() {
 		// filterDependencies могли изменить структуру state.Data (убрать
 		// пустые группы). Без Refresh таблица и правый panel будут
 		// ссылаться на старые индексы.
-		if activeCtx != nil && activeCtx.Refresh != nil {
-			activeCtx.Refresh()
+
+		// После пересборки вкладки — вернуть фокус на тот же мод
+		// (обычно это только что добавленный мод).
+		if activeCtx != nil {
+			if activeCtx.Refresh != nil {
+				activeCtx.Refresh()
+			}
+			if activeCtx.RestoreSelection != nil {
+				activeCtx.RestoreSelection(capturedIdentity)
+			} else {
+				updateRightPanel("")
+			}
 		}
-		updateRightPanel("")
 	})
 	saveBtn.SetToolTip(app.msg("sre_tooltip_save_list"))
 
@@ -839,6 +916,17 @@ func (app *App) showSortingRulesEditor() {
 				OnPick: func(sel string) {
 					*items = append(*items, sel)
 					refresh()
+					// Прокручиваем к только что добавленному элементу,
+					// если он виден после фильтра. Если не виден — не
+					// трогаем скролл (элемент скрыт поиском, пользователь
+					// сам очистит поиск).
+					for i, m := range filtered {
+						if m == sel {
+							listTable.ScrollTo(widget.TableCellID{Row: i, Col: 0})
+							listTable.Select(widget.TableCellID{Row: i, Col: 0}, 0)
+							break
+						}
+					}
 					updateDirtyUI()
 				},
 			})
@@ -917,6 +1005,34 @@ func (app *App) showSortingRulesEditor() {
 			updateDirtyUI()
 		}
 		ctx.Refresh = refresh
+		ctx.CaptureSelection = func() interface{} {
+			sel := listTable.SelectedRow()
+			if sel < 0 || sel >= len(filtered) {
+				return nil
+			}
+			// Для простого списка identity — имя папки мода.
+			return filtered[sel]
+		}
+		ctx.RestoreSelection = func(identity interface{}) {
+			name, ok := identity.(string)
+			if !ok || name == "" {
+				listTable.UnselectAll()
+				updateRightPanel("")
+				return
+			}
+			// Ищем мод в уже отсортированном filtered.
+			for i, m := range filtered {
+				if m == name {
+					listTable.ScrollTo(widget.TableCellID{Row: i, Col: 0})
+					listTable.Select(widget.TableCellID{Row: i, Col: 0}, 0)
+					return
+				}
+			}
+			// Не нашли — например, элемент скрыт текущим фильтром
+			// поиска. Снимаем выделение, чистим панель.
+			listTable.UnselectAll()
+			updateRightPanel("")
+		}
 		refresh()
 
 		header := widget.NewTable(
@@ -1140,6 +1256,23 @@ func (app *App) showSortingRulesEditor() {
 							return
 						}
 					}
+					// addAfterAndScroll добавляет sel в group.After,
+					// пересобирает таблицу и прокручивает к новой строке.
+					// Используется и в обычном пути, и в пути с
+					// подтверждением цикла.
+					addAfterAndScroll := func() {
+						group.After = append(group.After, sel)
+						refresh()
+						newChildIdx := len(group.After) - 1
+						for r, row := range treeRows {
+							if row.RuleIdx == groupIdx && row.ChildIdx == newChildIdx {
+								table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+								table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+								break
+							}
+						}
+						updateDirtyUI()
+					}
 					if hasCycleLoadOrder(state.Data.LoadOrder, group.Before, sel) {
 						app.showChoiceDialog(win,
 							app.msg("warning_title"),
@@ -1148,17 +1281,13 @@ func (app *App) showSortingRulesEditor() {
 								if choice != 0 {
 									return
 								}
-								group.After = append(group.After, sel)
-								refresh()
-								updateDirtyUI()
+								addAfterAndScroll()
 							},
 							app.msg("btn_yes"), app.msg("btn_no"),
 						)
 						return
 					}
-					group.After = append(group.After, sel)
-					refresh()
-					updateDirtyUI()
+					addAfterAndScroll()
 				},
 			})
 		}
@@ -1194,15 +1323,33 @@ func (app *App) showSortingRulesEditor() {
 										}
 										state.Data.LoadOrder[i].After = append(state.Data.LoadOrder[i].After, after)
 										refresh()
+										newChildIdx := len(state.Data.LoadOrder[i].After) - 1
+										for r, row := range treeRows {
+											if row.RuleIdx == i && row.ChildIdx == newChildIdx {
+												table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+												table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+												break
+											}
+										}
 										updateDirtyUI()
 										return
 									}
 								}
+								// Новая группа — добавляется в конец LoadOrder.
 								state.Data.LoadOrder = append(state.Data.LoadOrder, checks.LoadOrderRule{
 									Before: before,
 									After:  []string{after},
 								})
 								refresh()
+								newGroupIdx := len(state.Data.LoadOrder) - 1
+								// Скроллим к самой группе (ChildIdx == -1).
+								for r, row := range treeRows {
+									if row.RuleIdx == newGroupIdx && row.ChildIdx == -1 {
+										table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+										table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+										break
+									}
+								}
 								updateDirtyUI()
 							}
 							if hasCycleLoadOrder(state.Data.LoadOrder, before, after) {
@@ -1275,7 +1422,53 @@ func (app *App) showSortingRulesEditor() {
 		}
 		ctx.Up = func() {}
 		ctx.Down = func() {}
-		ctx.Refresh = refresh
+		// Identity для load_order: чтобы отличить «группу» от «ребёнка»
+		// и не перепутать одинаковые имена в разных группах.
+		type loSelection struct {
+			isGroup bool
+			before  string // для группы — Before; для ребёнка — Before его группы
+			after   string // для ребёнка — After; для группы — пусто
+		}
+		ctx.CaptureSelection = func() interface{} {
+			sel := table.SelectedRow()
+			if sel < 0 || sel >= len(treeRows) {
+				return nil
+			}
+			row := treeRows[sel]
+			if row.IsGroup {
+				return loSelection{isGroup: true, before: row.FolderName}
+			}
+			group := state.Data.LoadOrder[row.RuleIdx]
+			return loSelection{isGroup: false, before: group.Before, after: row.FolderName}
+		}
+		ctx.RestoreSelection = func(identity interface{}) {
+			sel, ok := identity.(loSelection)
+			if !ok {
+				table.UnselectAll()
+				updateRightPanel("")
+				return
+			}
+			for r, row := range treeRows {
+				if sel.isGroup {
+					if row.IsGroup && row.FolderName == sel.before {
+						table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+						table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+						return
+					}
+				} else {
+					if !row.IsGroup && row.FolderName == sel.after {
+						group := state.Data.LoadOrder[row.RuleIdx]
+						if group.Before == sel.before {
+							table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+							table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+							return
+						}
+					}
+				}
+			}
+			table.UnselectAll()
+			updateRightPanel("")
+		}
 		refresh()
 
 		header := widget.NewTable(
@@ -1423,6 +1616,14 @@ func (app *App) showSortingRulesEditor() {
 							state.Data.IncompatiblePairs = append(state.Data.IncompatiblePairs,
 								checks.IncompatiblePair{Mod1: m1, Mod2: m2})
 							refresh()
+							newGlobalIdx := len(state.Data.IncompatiblePairs) - 1
+							for r, globalIdx := range incRows {
+								if globalIdx == newGlobalIdx {
+									table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+									table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+									break
+								}
+							}
 							updateDirtyUI()
 						},
 					})
@@ -1447,7 +1648,35 @@ func (app *App) showSortingRulesEditor() {
 		}
 		ctx.Up = func() {}
 		ctx.Down = func() {}
-		ctx.Refresh = refresh
+		type incSelection struct {
+			mod1, mod2 string
+		}
+		ctx.CaptureSelection = func() interface{} {
+			sel := table.SelectedRow()
+			if sel < 0 || sel >= len(incRows) {
+				return nil
+			}
+			pair := state.Data.IncompatiblePairs[incRows[sel]]
+			return incSelection{mod1: pair.Mod1, mod2: pair.Mod2}
+		}
+		ctx.RestoreSelection = func(identity interface{}) {
+			sel, ok := identity.(incSelection)
+			if !ok {
+				table.UnselectAll()
+				updateRightPanel("")
+				return
+			}
+			for r, globalIdx := range incRows {
+				pair := state.Data.IncompatiblePairs[globalIdx]
+				if pair.Mod1 == sel.mod1 && pair.Mod2 == sel.mod2 {
+					table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+					table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+					return
+				}
+			}
+			table.UnselectAll()
+			updateRightPanel("")
+		}
 		refresh()
 
 		header := widget.NewTable(
@@ -1670,6 +1899,14 @@ func (app *App) showSortingRulesEditor() {
 					}
 					group.Dependents = append(group.Dependents, sel)
 					refresh()
+					newChildIdx := len(group.Dependents) - 1
+					for r, row := range treeRows {
+						if row.RuleIdx == groupIdx && row.ChildIdx == newChildIdx {
+							table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+							table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+							break
+						}
+					}
 					updateDirtyUI()
 				},
 			})
@@ -1707,6 +1944,14 @@ func (app *App) showSortingRulesEditor() {
 										state.Data.Dependencies[i].Dependents = append(
 											state.Data.Dependencies[i].Dependents, dep)
 										refresh()
+										newChildIdx := len(state.Data.Dependencies[i].Dependents) - 1
+										for r, row := range treeRows {
+											if row.RuleIdx == i && row.ChildIdx == newChildIdx {
+												table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+												table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+												break
+											}
+										}
 										updateDirtyUI()
 										return
 									}
@@ -1721,6 +1966,14 @@ func (app *App) showSortingRulesEditor() {
 									Dependents:  []string{dep},
 								})
 								refresh()
+								newGroupIdx := len(state.Data.Dependencies) - 1
+								for r, row := range treeRows {
+									if row.RuleIdx == newGroupIdx && row.ChildIdx == -1 {
+										table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+										table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+										break
+									}
+								}
 								updateDirtyUI()
 							}
 							addDep(dependent)
@@ -1779,7 +2032,51 @@ func (app *App) showSortingRulesEditor() {
 		}
 		ctx.Up = func() {}
 		ctx.Down = func() {}
-		ctx.Refresh = refresh
+		type depSelection struct {
+			isGroup   bool
+			required  string // для группы — Required; для ребёнка — Required его группы
+			dependent string // для ребёнка — Dependent; для группы — пусто
+		}
+		ctx.CaptureSelection = func() interface{} {
+			sel := table.SelectedRow()
+			if sel < 0 || sel >= len(treeRows) {
+				return nil
+			}
+			row := treeRows[sel]
+			if row.IsGroup {
+				return depSelection{isGroup: true, required: row.FolderName}
+			}
+			group := state.Data.Dependencies[row.RuleIdx]
+			return depSelection{isGroup: false, required: group.Required, dependent: row.FolderName}
+		}
+		ctx.RestoreSelection = func(identity interface{}) {
+			sel, ok := identity.(depSelection)
+			if !ok {
+				table.UnselectAll()
+				updateRightPanel("")
+				return
+			}
+			for r, row := range treeRows {
+				if sel.isGroup {
+					if row.IsGroup && row.FolderName == sel.required {
+						table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+						table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+						return
+					}
+				} else {
+					if !row.IsGroup && row.FolderName == sel.dependent {
+						group := state.Data.Dependencies[row.RuleIdx]
+						if group.Required == sel.required {
+							table.ScrollTo(widget.TableCellID{Row: r, Col: 0})
+							table.Select(widget.TableCellID{Row: r, Col: 0}, 0)
+							return
+						}
+					}
+				}
+			}
+			table.UnselectAll()
+			updateRightPanel("")
+		}
 		refresh()
 
 		header := widget.NewTable(

@@ -7,6 +7,7 @@ import (
 	"Servo-Modquisitor/themes"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 
 	"fyne.io/fyne/v2"
@@ -597,6 +598,24 @@ func (app *App) buildMainMenu() *fyne.MainMenu {
 		},
 	)
 
+	// Открыть папку, в которой лежит сама программа.
+	openProgramFolderItem := fyne.NewMenuItemWithIcon(
+		app.msg("menu_open_program_folder"),
+		loadMenuIcon("folder_open.png"),
+		func() {
+			exePath, err := os.Executable()
+			if err != nil {
+				app.appendLog(fmt.Sprintf("failed to resolve executable path: %v", err))
+				return
+			}
+			// Разворачиваем симлинки (актуально для Linux/AppImage и не только)
+			if realPath, err := filepath.EvalSymlinks(exePath); err == nil {
+				exePath = realPath
+			}
+			app.openPathInFileManager(filepath.Dir(exePath))
+		},
+	)
+
 	// Auto-sort before launch — при запуске игры из UI сначала
 	// выполняется полная проверка как по кнопке автосортировки.
 	app.cfgMutex.RLock()
@@ -630,6 +649,7 @@ func (app *App) buildMainMenu() *fyne.MainMenu {
 		fyne.NewMenuItemSeparator(),
 		changePathItem,
 		createShortcutItem,
+		openProgramFolderItem,
 		fyne.NewMenuItemSeparator(),
 		quitItem,
 	)

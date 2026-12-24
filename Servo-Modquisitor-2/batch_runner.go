@@ -26,14 +26,25 @@ const (
 
 // runBatchRunner — фоновая горутина, обрабатывающая элементы по одному.
 func (app *App) runBatchRunner(d *BatchDialog, cancelChan <-chan struct{}) {
+	app.batchActive.Store(true)
+	defer app.batchActive.Store(false)
+
 	var success, total int
 
 	// Регистрируется ПЕРВЫМ → выполнится ПОСЛЕ cleanup (defer LIFO),
 	// чтобы вызывающий увидел уже обновлённый список модов.
 	defer func() { d.Finish(success, total) }()
 
-	// Отложенная функция, которая сработает даже при отмене или ошибке
 	defer func() {
+		// ВАЖНО: refreshModList — ПЕРВЫМ. В fast-path режиме
+		// finalizeModInstallUI не делает refresh на каждый мод, поэтому
+		// до этого момента app.allMods не содержит новых модов.
+		// Без этого шага install-режим ниже попытается пометить
+		// активными только старые записи.
+		//
+		// В update-режиме refresh тоже нужен: версии/заметки обновились.
+		fyne.DoAndWait(func() { app.refreshModList() })
+
 		// Коллекция — включаем всё, что установилось.
 		// Батч-обновление — НЕ трогаем состояние активности:
 		// отключённые моды должны остаться отключёнными.
@@ -47,13 +58,16 @@ func (app *App) runBatchRunner(d *BatchDialog, cancelChan <-chan struct{}) {
 			app.modsMutex.Unlock()
 			app.saveCurrentOrder()
 		}
+
 		if err := app.syncActiveProfileFromGame(); err != nil {
 			app.appendLogToFile(fmt.Sprintf("Batch: sync failed: %v", err))
 		}
-		// DoAndWait, а не Do: runAllChecksInternal читает app.allMods
-		// сразу после выхода из showBatchDialogSync.
+
 		fyne.DoAndWait(func() {
-			app.refreshModList()
+			// refreshModList уже пересобрал таблицу, но Active-флаги
+			// могли только что поменяться — перерисуем.
+			app.filterModList()
+			app.forceRefreshTable()
 			app.orderDirty.Store(false)
 			app.updateTableBorder()
 		})
@@ -132,6 +146,10 @@ func (app *App) runBatchRunner(d *BatchDialog, cancelChan <-chan struct{}) {
 
 		// ─── Manual ───────────────────────────────────────────────
 		d.SetStatus(item, BatchWaiting)
+		// Явно сообщаем пользователю, что ждём ручного действия,
+		// иначе он видит «зависший» батч и не понимает, что делать.
+		d.UpdateProgress(fmt.Sprintf(
+			app.msg("batch_waiting_manual"), item.Name))
 
 		if d.autoOpenCheck.Checked {
 			if urlStr := item.NexusURL(); urlStr != "" {
@@ -261,7 +279,7 @@ func (d *BatchDialog) waitForItem(item *BatchItem, cancelChan <-chan struct{}) w
 				return outcomeInstalled
 			}
 
-		case <-time.After(10 * time.Minute):
+		case <-time.After(3 * time.Minute):
 			d.SetStatus(item, BatchFailed, d.app.msg("batch_timeout"))
 			return outcomeFailed
 		}

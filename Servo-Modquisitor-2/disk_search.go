@@ -23,6 +23,55 @@ type GameSearchResult struct {
 	Success bool
 }
 
+// normalizeGameDirName приводит имя каталога к каноническому виду:
+// только строчные латинские буквы и цифры. Это позволяет сравнивать
+// разные варианты написания папки игры:
+//
+//	"Warhammer 40,000 DARKTIDE"   -> "warhammer40000darktide"  (Steam)
+//	"Warhammer 40,000- Darktide"  -> "warhammer40000darktide"  (Xbox / Game Pass)
+//	"Warhammer 40,000 Darktide"   -> "warhammer40000darktide"
+//	"Warhammer 40,000: Darktide"  -> "warhammer40000darktide"
+func normalizeGameDirName(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
+	for _, r := range name {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			b.WriteRune(r + ('a' - 'A'))
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// isGameDirName сообщает, похоже ли имя каталога на папку установки Darktide.
+func isGameDirName(name string) bool {
+	n := normalizeGameDirName(name)
+	return n == "warhammer40000darktide" || n == "darktide"
+}
+
+// gameDirLooksValid проверяет, что внутри каталога-кандидата есть
+// характерные для игры подпапки ("binaries" / "content") без учёта регистра.
+// На Linux "Content" и "content" — разные каталоги, а Xbox-версия
+// использует именно "Content".
+func gameDirLooksValid(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		n := strings.ToLower(e.Name())
+		if n == "binaries" || n == "content" {
+			return true
+		}
+	}
+	return false
+}
+
 // getSearchRoots возвращает список корневых путей для поиска (диски на Windows, корневые каталоги на Linux)
 func getSearchRoots() []string {
 	if runtime.GOOS == "windows" {
@@ -294,6 +343,7 @@ func (app *App) showDiskSearchDialog() chan GameSearchResult {
 // searchGameOnDrives выполняет поиск Darktide в указанных корневых путях
 func (app *App) searchGameOnDrives(roots []string, ctx context.Context, progress func(current, total int, currentPath string)) ([]string, error) {
 	var results []string
+	seen := make(map[string]bool)
 	var mu sync.Mutex
 	var totalChecked int
 
@@ -301,22 +351,25 @@ func (app *App) searchGameOnDrives(roots []string, ctx context.Context, progress
 	// проверка идёт через strings.ToLower(name). Windows нечувствителен
 	// к регистру имён каталогов ("Program Files" / "PROGRAM FILES" /
 	// "Program files" — одна и та же папка), а map[string]bool — чувствителен.
+	//
+	// ВАЖНО: "Program Files" и "Program Files (x86)" здесь НАМЕРЕННО
+	// отсутствуют — именно туда Steam ставит игры по умолчанию
+	// (C:\Program Files (x86)\Steam\steamapps\common\...). То же самое
+	// касается "Users" (репаки на Рабочем столе/в Загрузках).
 	ignoreDirs := map[string]bool{
 		// Windows-специфичные
 		"windows":                   true,
-		"program files":             true,
-		"program files (x86)":       true,
 		"system32":                  true,
 		"system":                    true,
 		"appdata":                   true,
 		"$recycle.bin":              true,
 		"system volume information": true,
 		"boot":                      true,
-		"users":                     true,
 		"programdata":               true,
 		"microsoft":                 true,
 		"windowsapps":               true,
 		"wpsystem":                  true,
+		"node_modules":              true,
 		// Linux / Unix-специфичные
 		"proc": true,
 		"sys":  true,
@@ -325,10 +378,24 @@ func (app *App) searchGameOnDrives(roots []string, ctx context.Context, progress
 		"tmp":  true,
 		"var":  true,
 		"etc":  true,
+		"usr":  true,
 	}
 
-	// /mnt/games/SteamLibrary/steamapps/common/Warhammer 40,000 DARKTIDE — 6 уровней,
-	// плюс запас на нестандартные установки (вложенные библиотеки Steam).
+	// На Unix стандартные установки Steam находятся в скрытых каталогах:
+	//   ~/.local/share/Steam/steamapps/common/...      (нативный Steam)
+	//   ~/.steam/...                                    (симлинк)
+	//   ~/.var/app/com.valvesoftware.Steam/...          (Flatpak)
+	// Обычно каталоги с точкой пропускаются, но эти нужно обходить,
+	// иначе поиск на Linux вообще никогда не находит Steam-версию.
+	allowedHiddenDirs := map[string]bool{
+		".steam": true,
+		".local": true,
+		".var":   true,
+	}
+
+	// /mnt/games/SteamLibrary/steamapps/common/Warhammer 40,000 DARKTIDE - 6 уровней.
+	// C:\Program Files (x86)\Steam\steamapps\common\Warhammer 40,000 DARKTIDE - 4 уровня.
+	// C:\XboxGames\Warhammer 40,000- Darktide\Content\ - 1 уровень (папка игры содержит Content).
 	const maxDepth = 8
 
 	var walkDir func(path string, depth int) error
@@ -353,7 +420,10 @@ func (app *App) searchGameOnDrives(roots []string, ctx context.Context, progress
 				continue
 			}
 			name := e.Name()
-			if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "$") {
+			if strings.HasPrefix(name, "$") {
+				continue
+			}
+			if strings.HasPrefix(name, ".") && !allowedHiddenDirs[strings.ToLower(name)] {
 				continue
 			}
 			if ignoreDirs[strings.ToLower(name)] {
@@ -362,20 +432,18 @@ func (app *App) searchGameOnDrives(roots []string, ctx context.Context, progress
 
 			fullPath := filepath.Join(path, name)
 
-			// Проверяем, не является ли папка корнем Darktide
-			if strings.EqualFold(name, "Warhammer 40,000 DARKTIDE") {
-				if _, err := os.Stat(filepath.Join(fullPath, "binaries")); err == nil {
-					mu.Lock()
-					results = append(results, fullPath)
-					mu.Unlock()
-					continue
+			// Проверяем, не является ли папка корнем Darktide.
+			// Сравнение через нормализацию — ловит и "Warhammer 40,000 DARKTIDE",
+			// и Xbox-вариант "Warhammer 40,000- Darktide", и просто "Darktide".
+			if isGameDirName(name) && gameDirLooksValid(fullPath) {
+				clean := filepath.Clean(fullPath)
+				mu.Lock()
+				if !seen[clean] {
+					seen[clean] = true
+					results = append(results, clean)
 				}
-				if _, err := os.Stat(filepath.Join(fullPath, "content")); err == nil {
-					mu.Lock()
-					results = append(results, fullPath)
-					mu.Unlock()
-					continue
-				}
+				mu.Unlock()
+				continue
 			}
 
 			if depth+1 <= maxDepth {

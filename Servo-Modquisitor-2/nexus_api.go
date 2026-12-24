@@ -833,7 +833,7 @@ func (app *App) getFreeDownloadURL(modID, fileID, key, expires string) (string, 
 
 // ensureAllLanguageKeys добавляет отсутствующие языковые ключи в карты entry.Name, entry.Description, entry.Note.
 func ensureAllLanguageKeys(entry *checks.ModDBEntry) {
-	langKeys := []string{"en", "ru", "de", "es", "fr", "it", "ja", "ko", "pl", "pt-BR", "zh-hans", "zh-hant"}
+	langKeys := []string{"en", "ru", "de", "es", "fr", "it", "ja", "ko", "pl", "pt-br", "zh-hans", "zh-hant"}
 	if entry.Name == nil {
 		entry.Name = make(map[string]string)
 	}

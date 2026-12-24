@@ -1776,35 +1776,37 @@ func (app *App) resolveModIDAndVersion(archivePath, installedName, knownVersion 
 // Вся работа идёт в главном потоке Fyne.
 // finalizeModInstallUI получает modID, чтобы корректно сигналить батч.
 func (app *App) finalizeModInstallUI(installedName string, modID int, activate bool, archivePath string) {
+	// Fast-path: внутри батча. runBatchRunner в конце сам делает один
+	// refreshModList + sync + save. Раньше здесь на каждый мод вызывался
+	// fyne.DoAndWait(refreshModList) — O(N) сканирование диска + запись
+	// в игровую папку + пересборка таблицы, всё под блокировкой UI.
+	// На батче из N модов это N × O(N) дисковых операций в UI-потоке.
+	if app.batchActive.Load() {
+		app.appendLog(fmt.Sprintf(app.msg("log_installed"), installedName))
+		app.appendLogToFile("finalizeModInstallUI: batch fast-path, UI refresh deferred")
+		select {
+		case app.batchInstallChan <- BatchSignal{Folder: installedName, NexusModID: modID}:
+		default:
+		}
+		return
+	}
+
 	fyne.DoAndWait(func() {
 		app.appendLogToFile("InstallModFromArchive: entering fyne.DoAndWait")
 
-		// 1. Пересобираем список. В allMods мод появится с тем
-		// состоянием активности, которое уже записано в
-		// mod_load_order.txt (для обновления — прежнее состояние;
-		// для свежей установки — inactive, т.к. записи ещё нет).
+		// refreshModList внутри себя уже вызывает filterModList,
+		// forceRefreshTable и updateTableBorder — дублировать не нужно.
 		app.refreshModList()
 
-		// 2. Сохраняем load order, чтобы новый мод (или обновлённый
-		// с сохранённым состоянием) попал в mod_load_order.txt и
-		// синхронизировался с игрой.
-		//
-		// НЕ включаем мод принудительно: единственная точка включения —
-		// установщик коллекций (batch_runner.go, BatchModeInstall).
 		if activate {
 			app.saveCurrentOrder()
 		}
 
 		if installedName == "autopatch" {
-			// Autopatch состоит из системных файлов (DLL, bat, tools).
-			// Синхронизируем их напрямую в профиль.
 			app.copySystemFilesToProfile(app.activeProfilePath())
 		} else {
 			app.syncModToProfile(installedName)
 		}
-
-		app.filterModList()
-		app.forceRefreshTable()
 
 		if activate {
 			app.appendLog(fmt.Sprintf(app.msg("log_installed"), archivePath))
@@ -2098,6 +2100,30 @@ func (app *App) installDMLFromArchive(archivePath string) error {
 	return nil
 }
 
+// copyFileStream копирует один файл потоково, не загружая его целиком
+// в память (в отличие от os.ReadFile + os.WriteFile). Права на файл
+// — 0644, как было раньше.
+func copyFileStream(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+		return err
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
+}
+
 // Рекурсивное копирование файлов/папок с заменой, с поддержкой символических ссылок
 func copyPath(src, dst string) error {
 	srcInfo, err := os.Lstat(src)
@@ -2133,14 +2159,7 @@ func copyPath(src, dst string) error {
 				return os.MkdirAll(targetPath, 0755)
 			}
 
-			if err := os.MkdirAll(filepath.Dir(targetPath), 0755); err != nil {
-				return err
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			return os.WriteFile(targetPath, data, 0644)
+			return copyFileStream(path, targetPath)
 		})
 	}
 
@@ -2159,11 +2178,7 @@ func copyPath(src, dst string) error {
 		}
 		return os.Symlink(linkTarget, dst)
 	}
-	data, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(dst, data, 0644)
+	return copyFileStream(src, dst)
 }
 
 func (app *App) installAutopatcherFromArchive(archivePath string) error {
@@ -2549,7 +2564,19 @@ func (app *App) normalizeArchiveStructure(tmpDir string) error {
 }
 
 // updateSelectedMods принудительно обновляет выбранные моды до последней версии с Nexus.
+//
+// Публичная обёртка: всегда уводит работу в фон, потому что внутри
+// идут последовательные HTTP-запросы к Nexus (getLatestFileInfoForMod
+// + FetchChangelog на каждый мод). Если вызвать напрямую из OnTapped
+// без go, UI-поток блокируется на всё время сбора, и прогресс-бар
+// «замирает».
 func (app *App) updateSelectedMods() {
+	go app.updateSelectedModsInternal()
+}
+
+// updateSelectedModsInternal — реальная реализация. Вызывается только
+// через updateSelectedMods (в фоне).
+func (app *App) updateSelectedModsInternal() {
 	selected := app.selectedMods()
 	if len(selected) == 0 {
 		app.appendLog(app.msg("no_mods_selected"))
@@ -2731,7 +2758,7 @@ func (app *App) parseAMLLoadOrder(modsPath string) map[string]int {
 // allKnownModFolders возвращает объединение всех модов, известных
 // приложению:
 //
-//   - mod_database.json (приоритет — покрывает ~1500 модов, включая
+//   - mod_database.json (приоритет — покрывает >1500 модов, включая
 //     ещё не установленные; сюда же попадают моды, которые автор
 //     снял с Nexus, но они продолжают работать у пользователей);
 //   - папка mods на диске (fallback — моды, которых нет в базе:

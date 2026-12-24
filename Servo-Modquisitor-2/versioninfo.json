@@ -2,13 +2,13 @@
 	"FixedFileInfo": {
 		"FileVersion": {
 			"Major": 6,
-			"Minor": 0,
+			"Minor": 3,
 			"Patch": 0,
 			"Build": 0
 		},
 		"ProductVersion": {
 			"Major": 6,
-			"Minor": 0,
+			"Minor": 3,
 			"Patch": 0,
 			"Build": 0
 		},
@@ -16,7 +16,7 @@
 	},
 	"StringFileInfo": {
 		"Comments": "Mod manager for Warhammer 40,000: Darktide",
-		"CompanyName": "Roga & Co",
+		"CompanyName": "Rogue & Co",
 		"FileDescription": "Servo-Modquisitor-2 - Darktide Mod Manager",
 		"InternalName": "Servo-Modquisitor-2.exe",
 		"LegalCopyright": "© xsSplater 2026",
